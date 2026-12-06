@@ -7,7 +7,7 @@ import unittest
 from backend.app_lifecycle import (
     verificar_release_estavel, baixar_atualizacao_verificada,
 )
-VERSION="1.1.0"
+from tests.update_fixture_version import FUTURE_VERSION as VERSION
 NAME=f"DCA-Monitor-v{VERSION}-Windows-x64.zip"
 URL=f"https://github.com/tiolusystems/dca-desktop-monitor/releases/download/v{VERSION}/{NAME}"
 DATA=b"X"*4096
@@ -15,7 +15,7 @@ DIGEST=hashlib.sha256(DATA).hexdigest()
 
 def fake_release(url=URL,digest=DIGEST):
     return {"tag_name":"v"+VERSION,"draft":False,"prerelease":False,
-            "html_url":"https://github.com/tiolusystems/dca-desktop-monitor/releases/tag/v1.1.0",
+            "html_url":f"https://github.com/tiolusystems/dca-desktop-monitor/releases/tag/v{VERSION}",
             "assets":[{"name":NAME,"browser_download_url":url,
                        "size":len(DATA),"digest":"sha256:"+digest}]}
 
@@ -48,7 +48,7 @@ class ReleaseUpdateTests(unittest.TestCase):
 
     def test_unsigned_release_and_downgrade_are_not_downloadable(self):
         with patch("backend.app_lifecycle.platform.system",return_value="Windows"):
-            stale=verificar_release_estavel(versao_atual="2.0.0",fetch=lambda:fake_release())
+            stale=verificar_release_estavel(versao_atual=VERSION,fetch=lambda:fake_release())
             self.assertFalse(stale["download_disponivel"])
             draft=fake_release();draft["draft"]=True
             self.assertFalse(verificar_release_estavel(fetch=lambda:draft)["download_disponivel"])

@@ -12,8 +12,11 @@ import zipfile
 from backend.backup_sqlite import criar_backup_sqlite, publicar_arquivo_exclusivo
 from backend.database_identity import validar_banco_dca
 
-CONFIGS=('app-settings.json','user-config.json')
-ALLOWED={'portfolio.sqlite3','original.csv',*CONFIGS}
+from backend.rpcr_estado import AUDITORIA_RPCR, CONFIG_RPCR, ULTIMA_RPCR
+
+CONFIGS=('app-settings.json','user-config.json',CONFIG_RPCR,ULTIMA_RPCR)
+RPCR_FILES=(CONFIG_RPCR,ULTIMA_RPCR,AUDITORIA_RPCR)
+ALLOWED={'portfolio.sqlite3','original.csv',*CONFIGS,AUDITORIA_RPCR}
 HIST_POINTER='evidencias/historico-ativo.json'
 HIST_SHA=re.compile(r'^[0-9a-f]{64}$')
 HIST_FILE=re.compile(r'^evidencias/historico-[0-9a-f]{64}\.(csv|json)$')
@@ -82,6 +85,13 @@ def _restaurar_historico_no_staging(stage, nomes):
         raise RuntimeError('Histórico recuperado não passou na validação.')
 
 
+def _validar_auditoria_rpcr(content):
+    for linha in content.decode('utf-8').split('\n'):
+        if linha:
+            json.loads(linha)
+
+
+
 def exportar_pacote(banco,destino):
     db=Path(banco).resolve();out=Path(destino).resolve()
     if out.exists():raise RuntimeError('Pacote de destino já existe; não sobrescrever.')
@@ -97,10 +107,17 @@ def exportar_pacote(banco,destino):
             sha,path=origins[0];content=Path(path).read_bytes()
             if digest(content)!=sha:raise RuntimeError('CSV auditável divergente.')
             data['original.csv']=content
-        for name in CONFIGS:
+        for name in (*CONFIGS, AUDITORIA_RPCR):
             file=db.parent/name
+            if name in RPCR_FILES and (file.is_symlink() or (file.exists() and not file.is_file())):
+                raise RuntimeError('Arquivo local do RPCR inválido: '+name)
             if file.is_file():
-                content=file.read_bytes();json.loads(content);data[name]=content
+                content=file.read_bytes()
+                if name == AUDITORIA_RPCR:
+                    _validar_auditoria_rpcr(content)
+                else:
+                    json.loads(content)
+                data[name]=content
         data.update(_historico_ativo_para_pacote(db.parent))
         manifest={'formato':'DCA-RECOVERY-1',**identity,
                   'gerado_em_utc':datetime.now(timezone.utc).isoformat(),
@@ -154,6 +171,8 @@ def recuperar_pacote(pacote,destino):
                 conn.execute('UPDATE importacoes_legadas SET caminho_origem=?,caminho_backup=?',(path,path));conn.commit()
         for name in CONFIGS:
             if (stage/name).exists():json.loads((stage/name).read_text(encoding='utf-8'))
+        if (stage/AUDITORIA_RPCR).exists():
+            _validar_auditoria_rpcr((stage/AUDITORIA_RPCR).read_bytes())
         (stage/'data-identity.json').write_text(json.dumps(
             {'formato':'DCA-DATA-IDENTITY-1','banco':'portfolio.sqlite3','uuid':identity['uuid']}),encoding='utf-8')
         (stage/'recovery-receipt.json').write_text(json.dumps({'manifesto_original':manifest,

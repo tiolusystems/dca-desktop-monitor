@@ -145,3 +145,36 @@ Este projeto está sob a licença MIT. Veja o arquivo [LICENSE](LICENSE) para ma
 ---
 
 *Feito com ❤️ por [Bruno Machado](https://github.com/BRUNO1993-CIBER)*
+
+### Estratégia BTC
+
+A aba **Estratégia BTC** lê o caixa USDT e a posição BTC do diário operacional.
+Uma venda registrada de outra cripto altera o caixa pelo valor líquido da taxa.
+O usuário pode incluir o USDT de custódias externas declaradas. O BTC externo
+fica fora do saldo negociável. O histórico documental independente não é somado ao diário.
+
+Escolha o piso de caixa em USDT e o saldo BTC a preservar. Os limites percentuais
+por compra e venda incidem sobre a parte que excede esses pisos. Use **Usar proporção
+do diário no PM** para preencher o primeiro alvo a partir das posições locais.
+Salvar ativa a prévia. Mudanças no mercado ou no diário recalculam a indicação
+enquanto a aba está aberta. Para contabilizar uma execução, registre-a no diário.
+
+A faixa é o maior entre o mínimo configurado e o desvio padrão amostral dos
+retornos logarítmicos de 4 h, convertido para a escala diária (× √6) e multiplicado
+pelo fator. Zero seleciona faixa fixa. Tanto o último fechamento quanto a cotação
+válida precisam ultrapassar o limite. A referência é a execução BTC mais recente
+do diário ou, na ausência de operações, o PM de abertura. A primeira avaliação
+válida após identificar essa referência fixa a faixa em disco, inclusive entre
+reinícios. Alterar os parâmetros da faixa provoca novo cálculo.
+
+Para o preço P e o custo médio M, a proporção desejada é
+`1/(1+A*(P/M)^k)`, com `A=(1-w0)/w0` e
+`k=ln(((1-w1)/w1)/A)/ln(m)`. Os alvos w0 e w1 são frações do patrimônio
+BTC+USDT no PM e no múltiplo m do PM. A prévia ajusta o desvio considerando
+a taxa em USDT, limita por saldo e aplica a ordem mínima após arredondar
+a quantidade para baixo (8 casas). Mínimos e lotes da corretora devem ser
+conferidos para a execução. A aba não envia ordens.
+
+## Estratégia BTC — RPCR v2 (experimental)
+
+Consulte o [contrato operacional](docs/RPCR_V2.md). A interface indica operações; não envia ordens.
