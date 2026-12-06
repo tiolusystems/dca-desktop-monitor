@@ -174,3 +174,7 @@ BTC+USDT no PM e no múltiplo m do PM. A prévia ajusta o desvio considerando
 a taxa em USDT, limita por saldo e aplica a ordem mínima após arredondar
 a quantidade para baixo (8 casas). Mínimos e lotes da corretora devem ser
 conferidos para a execução. A aba não envia ordens.
+
+## Estratégia BTC — RPCR v2 (experimental)
+
+Consulte o [contrato operacional](docs/RPCR_V2.md). A interface indica operações; não envia ordens.
