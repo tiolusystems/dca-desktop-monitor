@@ -21,7 +21,7 @@ from gui.janela_splash import JanelaSplash
 from gui.janela_edicao import JanelaEdicao
 from gui.janela_distribuicao import JanelaDistribuicao
 from gui.janela_registro_logica import JanelaRegistro
-from gui.janela_estrategia import ABA as ABA_ESTRATEGIA, JanelaEstrategia
+from gui.janela_rpcr import ABA as ABA_ESTRATEGIA, JanelaRPCR
 from gui.janela_caixa import JanelaCaixa
 from gui.janela_moedas import JanelaMoedas
 from gui.janela_analise_periodo import JanelaAnalisePeriodo
@@ -344,7 +344,7 @@ class PortfolioDCA:
         )
         _embutir(self.aba_moedas)
 
-        self.aba_estrategia = JanelaEstrategia(
+        self.aba_estrategia = JanelaRPCR(
             self.tabview.tab(ABA_ESTRATEGIA), self.data_manager,
             self.price_manager, self.analysis_engine,
         )
