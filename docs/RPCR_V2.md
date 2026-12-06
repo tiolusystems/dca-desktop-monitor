@@ -46,3 +46,11 @@ realmente disponível no fechamento daquela data, nunca uma rotulagem retroativa
 A execução é na abertura seguinte (mais atraso opcional). Saída JSON com curva,
 drawdown, operações, prejuízos e parâmetros. Não inclui impostos. Não há GUI
 de backtesting nem fonte de sinais históricos embutida nesta etapa.
+
+## Candidata à distribuição 1.1.0
+
+RPCR é um módulo experimental e indicativo. Não envia ordens. A publicação
+oficial exige nova validação dos pacotes para esta versão e aprovação
+administrativa do SHA exato de main no ambiente production. Não reutilizar
+arquivos v1.0.3 como atualização. O backup portátil de configuração/auditoria
+RPCR e a validação com os sinais históricos reais permanecem pendentes.
