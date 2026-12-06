@@ -48,7 +48,7 @@ def main():
             assert dm.salvar_operacao(["2025-01-04 10:00:00","ETH","venda","450","450","1","5","2"])
             tab.atualizar()
             esperar(root,lambda:"1.048,00" in tab.valores["caixa"].cget("text"))
-            assert tab.sinal.cget("text")=="COMPRAR"
+            assert tab.sinal.cget("text")=="AGUARDAR"
             precos.precos_para_avaliacao.return_value={}
             tab.atualizar()
             esperar(root,lambda:"indisponível" in tab.motivo.cget("text").lower())

@@ -47,6 +47,7 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
         config = self.tabs.add("Parâmetros")
         painel.grid_columnconfigure((0,1),weight=1,uniform="col")
         self.valores = {}
+        self.barras = {}
         for i,(chave,titulo) in enumerate((("patrimonio","Patrimônio operacional"),("exposicao","Exposição BTC"),
                                            ("btc","BTC operacional"),("caixa","Caixa USDT"))):
             self.cartao(painel,chave,titulo,i//2,i%2)
@@ -61,8 +62,8 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
         self.motivo.grid(row=2,column=0,sticky="ew",padx=14,pady=(2,9))
         self.confirmar=ctk.CTkButton(ordem,text="Reconhecer venda defensiva",command=self.reconhecer,state="disabled")
         self.confirmar.grid(row=3,column=0,sticky="w",padx=14,pady=(0,8))
-        for i,(chave,titulo) in enumerate((("compra","Gatilho de compra"),("venda","Gatilho de venda"),
-            ("equilibrio","Venda sem prejuízo"),("faixa","Faixa desejada • BTC"),
+        for i,(chave,titulo) in enumerate((("compra","Gatilho de compra • USDT/BTC"),("venda","Gatilho de venda • USDT/BTC"),
+            ("equilibrio","Equilíbrio • USDT/BTC"),("faixa","Faixa desejada • BTC"),
             ("posicao","BTC / USDT após indicação"),("resultado","Custo e resultado estimados"))):
             self.cartao(painel,chave,titulo,3+i//2,i%2,compacto=True)
         self.detalhes=ctk.CTkLabel(painel,text="Gatilhos teóricos por alocação; taxas, PM, reservas e limites podem bloquear a operação. Sem ordens automáticas.",
@@ -108,6 +109,11 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
         ctk.CTkLabel(card,text=titulo,anchor="w",text_color=MUTED,font=ctk.CTkFont(size=12)).pack(fill="x",padx=12,pady=(7,0))
         self.valores[chave]=ctk.CTkLabel(card,text="—",anchor="w",justify="left",font=ctk.CTkFont(size=15 if compacto else 19,weight="bold"))
         self.valores[chave].pack(fill="x",padx=12,pady=(0,7))
+        if chave == "exposicao":
+            bar=ctk.CTkProgressBar(card,height=8,progress_color=("#B77722","#D6A254"))
+            bar.pack(fill="x",padx=12,pady=(0,10))
+            bar.set(0)
+            self.barras[chave]=bar
 
     def limpar(self, texto):
         self.snapshot=None
@@ -116,6 +122,7 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
         self.volume.configure(text="—")
         self.motivo.configure(text=texto)
         for label in self.valores.values(): label.configure(text="—")
+        for bar in self.barras.values(): bar.set(0)
 
     def mudou(self, regime):
         self.geracao+=1
@@ -190,6 +197,7 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
             posicao=f"{fmt(d.btc_apos,8)} BTC\n{fmt(d.caixa_apos)} USDT • {fmt(d.exposicao_apos,1)}% BTC",
             resultado=f"Taxa {fmt(d.custo)} USDT\nP/L {fmt(d.resultado)} USDT")
         for k,v in valores.items(): self.valores[k].configure(text=v)
+        self.barras["exposicao"].set(float(d.exposicao/100))
         titulo="VENDA DEFENSIVA" if d.defensiva else d.lado.upper()
         self.sinal.configure(text=titulo,text_color=GREEN if d.lado=="Comprar" else RED if d.lado in ("Vender","Bloqueado") else MUTED)
         self.volume.configure(text=f"{fmt(d.quantidade,8)} BTC  /  {fmt(d.bruto)} USDT")

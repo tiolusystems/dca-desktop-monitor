@@ -37,3 +37,12 @@ exploratório em BTC/USD diário, com indicador substituto de tendência.
 Não equivale à homologação do motor operacional em BTC/USDT 4h,
 nem demonstra rentabilidade futura. Impostos não estão no cálculo.
 Nenhuma publicação ou integração automática na main.
+
+## Replay com motor compartilhado
+
+`python -m backend.rpcr_backtest historico.csv --politica Defensiva --atraso 7`
+aceita CSV diário com date_utc, open, close, regime. Regime deve ser o sinal
+realmente disponível no fechamento daquela data, nunca uma rotulagem retroativa.
+A execução é na abertura seguinte (mais atraso opcional). Saída JSON com curva,
+drawdown, operações, prejuízos e parâmetros. Não inclui impostos. Não há GUI
+de backtesting nem fonte de sinais históricos embutida nesta etapa.
