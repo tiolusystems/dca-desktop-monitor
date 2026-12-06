@@ -28,8 +28,9 @@ estrategia-rpcr-v2.json contém revisões completas da configuração e do
 regime com data UTC; estrategia-rpcr-decisoes-v2.jsonl contém entradas,
 revisão e decisão; estrategia-rpcr-ultima-v2.json é cache de deduplicação.
 Reconhecimento de venda defensiva não equivale a ordem nem execução.
-Nenhum dado pessoal deve ser versionado no Git. Arquivos de estratégia
-não fazem parte ainda do contrato de backup portátil existente.
+O backup portátil inclui os três arquivos quando presentes e verifica seus
+hashes SHA-256 antes da recuperação em uma pasta nova. Backups anteriores
+continuam recuperáveis. Nenhum dado pessoal deve ser versionado no Git.
 
 ## Validação
 Testes unitários e smoke gráfico isolado. Backtesting anterior foi
@@ -52,5 +53,4 @@ de backtesting nem fonte de sinais históricos embutida nesta etapa.
 RPCR é um módulo experimental e indicativo. Não envia ordens. A publicação
 oficial exige nova validação dos pacotes para esta versão e aprovação
 administrativa do SHA exato de main no ambiente production. Não reutilizar
-arquivos v1.0.3 como atualização. O backup portátil de configuração/auditoria
-RPCR e a validação com os sinais históricos reais permanecem pendentes.
+arquivos v1.0.3 como atualização. A validação com os sinais históricos reais do indicador externo permanece pendente.

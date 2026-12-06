@@ -39,7 +39,7 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
         cab.grid(row=0,column=0,sticky="ew",padx=12,pady=(5,2))
         cab.grid_columnconfigure(0,weight=1)
         ctk.CTkLabel(cab,text="Estratégia BTC",font=ctk.CTkFont(size=24,weight="bold"),anchor="w").grid(row=0,column=0,sticky="w")
-        ctk.CTkLabel(cab,text="RPCR 2.0 · Execução manual",text_color=MUTED).grid(row=0,column=1,sticky="e")
+        ctk.CTkLabel(cab,text="RPCR 2.0 experimental · Execução manual",text_color=MUTED).grid(row=0,column=1,sticky="e")
         self.status=ctk.CTkLabel(cab,text=erro or "Selecione o regime e aplique os parâmetros.",text_color=MUTED,anchor="w",justify="left",wraplength=690)
         self.status.grid(row=1,column=0,columnspan=2,sticky="ew")
         ctk.CTkLabel(cab,text="Tendência informada",text_color=MUTED,anchor="w").grid(row=2,column=0,sticky="w")

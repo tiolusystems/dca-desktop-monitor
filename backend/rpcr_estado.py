@@ -7,6 +7,10 @@ from backend.estrategia_monitor import gravar_json
 from backend.estrategia_rpcr import PoliticaRPCR, REGIMES, VERSAO
 from backend.estrategia_btc import numero
 
+CONFIG_RPCR = "estrategia-rpcr-v2.json"
+ULTIMA_RPCR = "estrategia-rpcr-ultima-v2.json"
+AUDITORIA_RPCR = "estrategia-rpcr-decisoes-v2.jsonl"
+
 def agora():
     return datetime.now(timezone.utc).isoformat()
 
@@ -15,9 +19,9 @@ def serializar(obj):
 
 class EstadoRPCR:
     def __init__(self, pasta):
-        self.arquivo = Path(pasta)/"estrategia-rpcr-v2.json"
-        self.ultima = Path(pasta)/"estrategia-rpcr-ultima-v2.json"
-        self.auditoria = Path(pasta)/"estrategia-rpcr-decisoes-v2.jsonl"
+        self.arquivo = Path(pasta)/CONFIG_RPCR
+        self.ultima = Path(pasta)/ULTIMA_RPCR
+        self.auditoria = Path(pasta)/AUDITORIA_RPCR
         self.historico = []
         self.politica = None
         self.regime = None
