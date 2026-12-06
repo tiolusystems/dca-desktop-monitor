@@ -10,13 +10,13 @@ from backend.app_lifecycle import (verificar_release_estavel,baixar_atualizacao_
 from backend.backend import DataManager
 
 BODY=b'SYNTHETIC DOWNLOAD CONTENT '*200
-VERSION='1.1.0'
+from tests.update_fixture_version import FUTURE_VERSION as VERSION
 
 
 def release(system='Windows'):
-    name='DCA-Monitor-v1.1.0-'+system+'-x64'+('.zip' if system=='Windows' else '.tar.gz')
-    url='https://github.com/tiolusystems/dca-desktop-monitor/releases/download/v1.1.0/'+name
-    raw=dict(tag_name='v1.1.0',draft=False,prerelease=False,assets=[dict(name=name,
+    name=f'DCA-Monitor-v{VERSION}-'+system+'-x64'+('.zip' if system=='Windows' else '.tar.gz')
+    url=f'https://github.com/tiolusystems/dca-desktop-monitor/releases/download/v{VERSION}/'+name
+    raw=dict(tag_name=f'v{VERSION}',draft=False,prerelease=False,assets=[dict(name=name,
         browser_download_url=url,size=len(BODY),digest='sha256:'+hashlib.sha256(BODY).hexdigest())])
     with patch('backend.app_lifecycle.platform.system',return_value=system), patch(
             'backend.app_lifecycle.platform.machine',return_value='x86_64'):
@@ -73,7 +73,7 @@ class FinalUpdateSafetyTests(unittest.TestCase):
         with patch('backend.app_lifecycle.platform.machine',return_value='aarch64'):
             # Don't nest release(), which intentionally sets the x64 fixture.
             self.assertFalse(verificar_release_estavel(fetch=lambda:dict(
-                tag_name='v1.1.0',assets=[]))['download_disponivel'])
+                tag_name=f'v{VERSION}',assets=[]))['download_disponivel'])
 
     def test_direct_download_cannot_bypass_version_guard(self):
         info=release();info['versao_publicada']='0.9.0'

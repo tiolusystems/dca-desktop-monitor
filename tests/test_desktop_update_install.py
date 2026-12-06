@@ -9,13 +9,14 @@ import unittest
 import zipfile
 
 from backend.backend import DataManager
+from tests.update_fixture_version import FUTURE_VERSION
 from backend.update_install import (
     preparar_instalacao, executar_instalacao, extrair_windows, conferir_pasta,
     sha256,
 )
 
 
-def package(root, version='1.1.0', extra=None):
+def package(root, version=FUTURE_VERSION, extra=None):
     files={'DCA-Monitor.exe': b'INERT SYNTHETIC EXE', '_internal/resource.txt': b'data'}
     if extra:
         files.update(extra)
@@ -46,7 +47,7 @@ class DesktopUpdateTests(unittest.TestCase):
     def test_stage_is_complete_and_does_not_change_wallet_or_old_executable(self):
         result=self.prepare();record=json.loads(Path(result['acao']).read_text())
         self.assertEqual(record['state'],'prepared')
-        conferir_pasta(result['destino'],version='1.1.0',commit='a'*40)
+        conferir_pasta(result['destino'],version=FUTURE_VERSION,commit='a'*40)
         self.assertEqual(self.dm.arquivo_db.read_bytes(),self.db_before)
         self.assertFalse(list(self.dm.arquivo_db.parent.glob('updates/*-backup.zip')))
 
@@ -63,7 +64,7 @@ class DesktopUpdateTests(unittest.TestCase):
                 info=copy.deepcopy(self.info)
                 if mode=='origin':info['pacote']['url']='https://evil.example/p.zip'
                 if mode=='downgrade':info['versao_publicada']='0.9.0'
-                if mode=='linux':info['pacote']['nome']='DCA-Monitor-v1.1.0-Linux-x64.tar.gz'
+                if mode=='linux':info['pacote']['nome']=f'DCA-Monitor-v{FUTURE_VERSION}-Linux-x64.tar.gz'
                 with self.assertRaises(ValueError):
                     preparar_instalacao(info,self.archive,self.dm.arquivo_db,raiz=self.base,origem=Path(sys.executable).resolve())
         self.assertFalse(self.base.exists())
@@ -75,7 +76,7 @@ class DesktopUpdateTests(unittest.TestCase):
                 archive,info=package(self.root,extra={name:b'bad'})
                 target=self.base/'candidate'
                 with self.assertRaises(ValueError):
-                    extrair_windows(archive,target,version='1.1.0',digest=info['pacote']['sha256'])
+                    extrair_windows(archive,target,version=FUTURE_VERSION,digest=info['pacote']['sha256'])
                 self.assertFalse(target.exists())
         self.assertFalse((self.root/'escape').exists())
 
@@ -120,7 +121,7 @@ class DesktopUpdateTests(unittest.TestCase):
             self.assertEqual(kwargs['env']['DCA_MONITOR_DATA_DIR'],str(self.dm.arquivo_db.parent))
             self.assertTrue(Path(record['backup']['pacote']).is_file())
             action.with_suffix('.ready.json').write_text(json.dumps(dict(
-                token=record['token'],version='1.1.0',executable=str(target/'DCA-Monitor.exe'),pid=1234)))
+                token=record['token'],version=FUTURE_VERSION,executable=str(target/'DCA-Monitor.exe'),pid=1234)))
             return child
         with patch('backend.update_install.raiz_instalacoes',return_value=self.base), \
              patch('backend.update_install.subprocess.Popen',side_effect=launch), \

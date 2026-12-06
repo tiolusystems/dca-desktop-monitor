@@ -7,6 +7,7 @@ import unittest
 
 from config.install import APP_NAME, install_menu_iniciar_windows
 from backend.backend import DataManager
+from tests.update_fixture_version import FUTURE_VERSION
 from backend.update_install import executar_instalacao, preparar_instalacao, sha256
 
 import hashlib
@@ -65,7 +66,7 @@ class AcknowledgedUpdateMenuTest(unittest.TestCase):
             wallet=DataManager(data_dir=root/"wallet",auto_import_legacy=False)
             wallet.salvar_operacao(
                 ["2026-01-01 12:00:00","USDT","compra","10","5","10","5"])
-            version="1.1.0"
+            version=FUTURE_VERSION
             files={"DCA-Monitor.exe":b"FAKE INERT EXE",
                    "_internal/file.txt":b"content"}
             manifest={
