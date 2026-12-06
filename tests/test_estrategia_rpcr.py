@@ -20,6 +20,14 @@ class RPCRTests(unittest.TestCase):
         self.assertEqual(self.sinal(replace(PoliticaRPCR(),politica="Conservadora")).lado,"Bloqueado")
         self.assertEqual(self.sinal(replace(PoliticaRPCR(),politica="Livre"),"Lateral").lado,"Vender")
 
+    def test_aviso_residual_arredondamento(self):
+        d=self.sinal(btc=".1",caixa=3991,preco=50000,medio=60090)
+        self.assertEqual(d.lado,"Vender")
+        self.assertNotIn("ainda fora",d.motivo)
+        limitado=self.sinal(replace(PoliticaRPCR(),maximo_pct=D(5)),
+                            btc=".1",caixa=3991,preco=50000,medio=60090)
+        self.assertIn("ainda fora",limitado.motivo)
+
     def test_compra_sem_btc(self):
         d=self.sinal(regime="Bull",btc=0,medio=None)
         self.assertEqual(d.lado,"Comprar")

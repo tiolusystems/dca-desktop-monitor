@@ -131,7 +131,11 @@ def avaliar_rpcr(p, regime, *, btc, caixa, preco, medio=None):
     v2 = q2*px+c2
     w2 = q2*px/v2
     if lado in ("Comprar", "Vender") and not l <= w2 <= h:
-        if abs(w2-(l if compra else h)) > D("0.00000001"):
+        # A quantidade é truncada em 1 satoshi. Só há desvio material
+        # se faltar mais que um incremento para atingir a fronteira.
+        falta = ((l*v-q*px)/(ONE+l*f) if compra else
+                 (q*px-h*v)/(ONE-h*f)) - bruto
+        if falta > D(".00000001")*px:
             motivo += " Exposição projetada ainda fora da faixa."
     return Decisao(lado,motivo,qtd,bruto,custo,resultado,v,w*100,t*100,l*100,h*100,
                    gatilho(l),gatilho(h),equilibrio,q2,c2,v2,w2*100,bool(perda and lado=="Vender"))
