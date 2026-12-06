@@ -50,6 +50,8 @@ def main():
             ctk.set_appearance_mode("light")
             tab.tabs.set("Decisão")
             captura("05_tema_claro.png")
+            tab.tabs.set("Detalhes")
+            captura("06_detalhes.png")
         finally:
             root.destroy()
 

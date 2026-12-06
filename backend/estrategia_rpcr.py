@@ -139,3 +139,46 @@ def avaliar_rpcr(p, regime, *, btc, caixa, preco, medio=None):
             motivo += " Exposição projetada ainda fora da faixa."
     return Decisao(lado,motivo,qtd,bruto,custo,resultado,v,w*100,t*100,l*100,h*100,
                    gatilho(l),gatilho(h),equilibrio,q2,c2,v2,w2*100,bool(perda and lado=="Vender"))
+
+def limites_indicativos(p, regime, *, btc, caixa, medio=None):
+    """Intervalos indicativos antes do truncamento em satoshis.
+
+    Resolvem restrições lineares de exposição, ordem mínima, custos,
+    reservas, teto e política de venda, mantendo saldos e regime fixos.
+    Fronteiras estritas e arredondamento são verificados por avaliar_rpcr.
+    """
+    p=PoliticaRPCR.ler(asdict(p))
+    if regime not in REGIMES: raise ValueError("Regime inválido.")
+    q,c=map(numero,(btc,caixa))
+    pm=None if medio is None else numero(medio)
+    if min(q,c)<0 or (q>0 and (pm is None or pm<=0)):
+        raise ValueError("Carteira inválida.")
+    f=p.taxa/HUNDRED
+    t=getattr(p,regime.lower())/HUNDRED
+    l,h=max(ZERO,t-p.tolerancia/HUNDRED),min(ONE,t+p.tolerancia/HUNDRED)
+    m,k=p.minimo_pct/HUNDRED,p.maximo_pct/HUNDRED
+    def resolver(compra):
+        borda=l if compra else h
+        if compra and (c<=p.reserva or l==0): return None
+        if not compra and (q<=p.btc_protegido or h==1): return None
+        a=t if p.destino=="Centro" else (borda+t)/2 if p.destino=="Intermediário" else borda
+        den=ONE+a*f if compra else ONE-a*f
+        desejado=(-(ONE-a)*q/den,a*c/den) if compra else ((ONE-a)*q/den,-a*c/den)
+        reserva=(ZERO,max(ZERO,c-p.reserva)/(ONE+f)) if compra else (max(ZERO,q-p.btc_protegido),ZERO)
+        teto=(k*q/(ONE+f),k*c/(ONE+f)) if compra else (k*q,k*c)
+        lo,hi=ZERO,None
+        cond=[(-(ONE-l)*q,l*c) if compra else ((ONE-h)*q,-h*c)]
+        for A,B in (desejado,reserva,teto):
+            cond.extend([(A,B-p.minimo),(A-m*q,B-m*c)])
+        if not compra and p.politica!="Livre" and not (p.politica=="Defensiva" and regime=="Bear"):
+            cond.append((ONE-f,-pm))
+        for A,B in cond:
+            if A==0:
+                if B<0: return None
+            elif A>0: lo=max(lo,-B/A)
+            else:
+                x=-B/A
+                hi=x if hi is None else min(hi,x)
+        if hi is not None and (hi<=0 or hi<=lo): return None
+        return lo,hi
+    return resolver(True),resolver(False)

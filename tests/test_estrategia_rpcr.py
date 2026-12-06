@@ -28,6 +28,18 @@ class RPCRTests(unittest.TestCase):
                             btc=".1",caixa=3991,preco=50000,medio=60090)
         self.assertIn("ainda fora",limitado.motivo)
 
+    def test_intervalos_indicativos(self):
+        from backend.estrategia_rpcr import limites_indicativos
+        p=PoliticaRPCR()
+        for regime in ("Bear","Lateral","Bull"):
+            compra,venda=limites_indicativos(p,regime,btc=".1",caixa=3991,medio=60090)
+            for preco in (1000,10000,25000,50000,70000,150000,300000):
+                d=self.sinal(p,regime,btc=".1",caixa=3991,preco=preco,medio=60090)
+                for lado,intervalo in (("Comprar",compra),("Vender",venda)):
+                    dentro=intervalo is not None and intervalo[0]<preco and (intervalo[1] is None or preco<intervalo[1])
+                    self.assertEqual(d.lado==lado,dentro,(regime,preco,lado,intervalo,d))
+        self.assertIsNone(limites_indicativos(replace(p,reserva=D(4000)),"Bull",btc=".1",caixa=3991,medio=60090)[0])
+
     def test_compra_sem_btc(self):
         d=self.sinal(regime="Bull",btc=0,medio=None)
         self.assertEqual(d.lado,"Comprar")

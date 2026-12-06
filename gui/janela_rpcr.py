@@ -1,7 +1,9 @@
 """Central RPCR. Indicações informativas; não cria operações."""
 from tkinter import Misc, messagebox
+from datetime import datetime, timezone
+from decimal import Decimal as D
 import customtkinter as ctk
-from backend.estrategia_rpcr import PoliticaRPCR, REGIMES, avaliar_rpcr
+from backend.estrategia_rpcr import PoliticaRPCR, REGIMES, avaliar_rpcr, limites_indicativos
 from backend.rpcr_estado import EstadoRPCR, carteira_rpcr
 from backend.ui_dispatch import UiDispatcher
 
@@ -32,62 +34,74 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
             erro = f"Configuração local inválida: {exc}"
         p = self.estado.politica if self.estado and self.estado.politica else PoliticaRPCR()
         self.grid_columnconfigure(0, weight=1)
-        cab = ctk.CTkFrame(self, fg_color="transparent")
-        cab.grid(row=0,column=0,sticky="ew",padx=12,pady=(8,4))
+        self.valores, self.barras = {}, {}
+        cab=ctk.CTkFrame(self,fg_color="transparent")
+        cab.grid(row=0,column=0,sticky="ew",padx=12,pady=(5,2))
         cab.grid_columnconfigure(0,weight=1)
-        ctk.CTkLabel(cab,text="Estratégia BTC  /  RPCR 2.0",font=ctk.CTkFont(size=23,weight="bold"),anchor="w").grid(row=0,column=0,sticky="w")
-        ctk.CTkLabel(cab,text="Rebalanceamento patrimonial • BTC / USDT • execução manual",text_color=MUTED,anchor="w").grid(row=1,column=0,sticky="w")
-        self.status = ctk.CTkLabel(cab,text=erro or "Selecione o regime e aplique os parâmetros.",text_color=MUTED,anchor="w",wraplength=630,justify="left")
-        self.status.grid(row=2,column=0,sticky="ew",pady=(5,0))
-        self.regime = ctk.CTkSegmentedButton(cab,values=list(REGIMES),command=self.mudou,
-                                            height=38, selected_color=ACCENT, font=ctk.CTkFont(size=16,weight="bold"))
-        self.regime.grid(row=3,column=0,sticky="ew",pady=(10,5))
+        ctk.CTkLabel(cab,text="Estratégia BTC",font=ctk.CTkFont(size=24,weight="bold"),anchor="w").grid(row=0,column=0,sticky="w")
+        ctk.CTkLabel(cab,text="RPCR 2.0 · Execução manual",text_color=MUTED).grid(row=0,column=1,sticky="e")
+        self.status=ctk.CTkLabel(cab,text=erro or "Selecione o regime e aplique os parâmetros.",text_color=MUTED,anchor="w",justify="left",wraplength=690)
+        self.status.grid(row=1,column=0,columnspan=2,sticky="ew")
+        ctk.CTkLabel(cab,text="Tendência informada",text_color=MUTED,anchor="w").grid(row=2,column=0,sticky="w")
+        self.regime=ctk.CTkSegmentedButton(cab,values=list(REGIMES),command=self.mudou,height=34,selected_color=ACCENT,font=ctk.CTkFont(size=14,weight="bold"))
+        self.regime.grid(row=3,column=0,columnspan=2,sticky="ew",pady=(0,3))
         self.regime.set(self.estado.regime if self.estado and self.estado.regime else "")
-        self.tabs = ctk.CTkTabview(self, height=420)
-        self.tabs.grid(row=1,column=0,sticky="ew",padx=12,pady=(0,10))
-        painel = self.tabs.add("Decisão")
-        config = self.tabs.add("Parâmetros")
-        painel.grid_columnconfigure((0,1),weight=1,uniform="col")
-        self.valores = {}
-        self.barras = {}
-        for i,(chave,titulo) in enumerate((("patrimonio","Patrimônio operacional"),("exposicao","Exposição BTC"),
-                                           ("btc","BTC operacional"),("caixa","Caixa USDT"))):
-            self.cartao(painel,chave,titulo,1+i//2,i%2)
-        ordem = ctk.CTkFrame(painel,fg_color=SURFACE,corner_radius=10)
-        ordem.grid(row=0,column=0,columnspan=2,sticky="ew",padx=4,pady=(3,6))
-        ordem.grid_columnconfigure(0,weight=1)
-        self.sinal=ctk.CTkLabel(ordem,text="AGUARDAR",font=ctk.CTkFont(size=27,weight="bold"),anchor="w")
-        self.sinal.grid(row=0,column=0,sticky="ew",padx=14,pady=(10,0))
-        self.volume=ctk.CTkLabel(ordem,text="—",font=ctk.CTkFont(size=23,weight="bold"),anchor="w")
-        self.volume.grid(row=1,column=0,sticky="ew",padx=14)
-        self.motivo=ctk.CTkLabel(ordem,text="Nenhuma indicação ativa.",anchor="w",justify="left",wraplength=620,text_color=MUTED)
-        self.motivo.grid(row=2,column=0,sticky="ew",padx=14,pady=(2,9))
-        self.confirmar=ctk.CTkButton(ordem,text="Reconhecer venda defensiva",command=self.reconhecer,state="disabled")
-        self.confirmar.grid(row=3,column=0,sticky="w",padx=14,pady=(0,8))
+        self.tabs=ctk.CTkTabview(self,height=390,fg_color="transparent",segmented_button_selected_color=ACCENT)
+        self.tabs.grid(row=1,column=0,sticky="ew",padx=8,pady=(0,5))
+        painel=self.tabs.add("Decisão")
+        config=self.tabs.add("Parâmetros")
+        detalhes=self.tabs.add("Detalhes")
+        painel.grid_columnconfigure(0,weight=1)
+        ordem=self.secao(painel,0,"Decisão operacional")
+        ordem.grid_columnconfigure((0,1),weight=1,uniform="ord")
+        self.sinal=ctk.CTkLabel(ordem,text="SEM INDICAÇÃO",font=ctk.CTkFont(size=25,weight="bold"),anchor="w")
+        self.sinal.grid(row=1,column=0,sticky="ew",padx=12)
+        self.valor(ordem,"preco","Cotação atual · USDT/BTC",1,1,20)
+        self.volume=ctk.CTkLabel(ordem,text="—",font=ctk.CTkFont(size=22,weight="bold"),anchor="w")
+        self.volume.grid(row=2,column=0,columnspan=2,sticky="ew",padx=12)
+        self.motivo=ctk.CTkLabel(ordem,text="Nenhuma indicação ativa.",anchor="w",justify="left",wraplength=690,text_color=MUTED)
+        self.motivo.grid(row=3,column=0,columnspan=2,sticky="ew",padx=12)
+        self.valor(ordem,"resultado","Resultado da venda · USDT",4,0,18)
+        self.valor(ordem,"custo","Custo estimado · USDT",4,1,18)
+        self.confirmar=ctk.CTkButton(ordem,text="Ciente do prejuízo",command=self.reconhecer,state="disabled",fg_color=ACCENT)
+        self.confirmar.grid(row=5,column=0,columnspan=2,sticky="w",padx=12,pady=(0,6))
         self.confirmar.grid_remove()
-        for i,(chave,titulo) in enumerate((("compra","Comprar abaixo de • USDT/BTC"),("venda","Vender acima de • USDT/BTC"),
-            ("equilibrio","Venda sem prejuízo • USDT/BTC"),("faixa","Faixa desejada • BTC"),
-            ("posicao","Saldos projetados"),("resultado","Custo e resultado estimados"))):
-            self.cartao(painel,chave,titulo,4+i//2,i%2,compacto=True)
-        distribuicao=ctk.CTkFrame(painel,fg_color=SURFACE,corner_radius=9)
-        distribuicao.grid(row=3,column=0,columnspan=2,sticky="ew",padx=4,pady=4)
-        distribuicao.grid_columnconfigure(1,weight=1)
-        ctk.CTkLabel(distribuicao,text="Distribuição patrimonial  •  BTC / USDT",font=ctk.CTkFont(size=14,weight="bold"),anchor="w").grid(row=0,column=0,columnspan=3,sticky="ew",padx=12,pady=(7,1))
-        for i,(chave,titulo) in enumerate((("antes","Atual"),("depois","Após indicação")),1):
-            ctk.CTkLabel(distribuicao,text=titulo,text_color=MUTED,anchor="w",width=108).grid(row=i,column=0,sticky="w",padx=(12,5),pady=3)
-            bar=ctk.CTkProgressBar(distribuicao,height=13,progress_color=BTC_COLOR,fg_color=USDT_COLOR)
-            bar.grid(row=i,column=1,sticky="ew",padx=5,pady=4)
+        pxbox=self.secao(painel,1,"Preços condicionais de negociação · USDT/BTC")
+        pxbox.grid_columnconfigure((0,1),weight=1,uniform="px")
+        self.valor(pxbox,"compra","Compra · faixa estimada",1,0,19)
+        self.valor(pxbox,"venda","Venda · faixa estimada",1,1,19)
+        self.nota_precos=ctk.CTkLabel(pxbox,text="Estimativas, não ordens.",text_color=MUTED,anchor="w",justify="left",wraplength=690)
+        self.nota_precos.grid(row=2,column=0,columnspan=2,sticky="ew",padx=12,pady=(0,4))
+        wallet=self.secao(painel,2,"Carteira operacional")
+        wallet.grid_columnconfigure((0,1,2),weight=1,uniform="wallet")
+        for i,(k,t) in enumerate((("patrimonio","Patrimônio · USDT"),("caixa","Caixa livre · USDT"),("btc","BTC livre"))):
+            self.valor(wallet,k,t,1,i,18)
+        self.valor(wallet,"faixa","Faixa desejada em BTC",2,0,15)
+        self.valor(wallet,"antes","Atual · BTC / USDT",2,1,15)
+        self.valor(wallet,"depois","Projetado · BTC / USDT",2,2,15)
+        for i,k in enumerate(("antes","depois"),1):
+            bar=ctk.CTkProgressBar(wallet,height=10,progress_color=BTC_COLOR,fg_color=USDT_COLOR)
+            bar.grid(row=3,column=i,sticky="ew",padx=12,pady=(0,7))
             bar.set(0)
             bar.grid_remove()
-            self.barras[chave]=bar
-            label=ctk.CTkLabel(distribuicao,text="—",font=ctk.CTkFont(size=14,weight="bold"),anchor="e",width=190)
-            label.grid(row=i,column=2,sticky="e",padx=(5,12),pady=3)
-            self.valores[chave]=label
-        ctk.CTkLabel(distribuicao,text="BTC = dourado    •    USDT = verde discreto",text_color=MUTED,anchor="w").grid(row=3,column=0,columnspan=3,sticky="w",padx=12,pady=(0,5))
-        self.detalhes=ctk.CTkLabel(painel,text="Gatilhos por alocação; taxas, preço médio e limites podem impedir a execução. Nenhuma ordem automática.",
-                                   anchor="w",justify="left",wraplength=620,text_color=MUTED)
-        self.detalhes.grid(row=7,column=0,columnspan=2,sticky="ew",padx=6,pady=5)
-        ctk.CTkButton(painel,text="Recalcular",command=self.atualizar).grid(row=8,column=0,sticky="w",padx=6,pady=4)
+            self.barras[k]=bar
+        rodape=ctk.CTkFrame(painel,fg_color="transparent")
+        rodape.grid(row=3,column=0,sticky="ew",padx=5,pady=3)
+        rodape.grid_columnconfigure(0,weight=1)
+        self.detalhes=ctk.CTkLabel(rodape,text="BTC externo excluído. Execução manual.",text_color=MUTED,anchor="w",justify="left",wraplength=500)
+        self.detalhes.grid(row=0,column=0,sticky="ew")
+        ctk.CTkButton(rodape,text="Recalcular",width=110,fg_color=ACCENT,command=self.atualizar).grid(row=0,column=1,sticky="e")
+        detalhes.grid_columnconfigure(0,weight=1)
+        det=self.secao(detalhes,0,"Base de cálculo e auditoria")
+        det.grid_columnconfigure((0,1),weight=1,uniform="det")
+        for i,(k,t) in enumerate((("pm","Preço médio · USDT/BTC"),("equilibrio","Preço sem prejuízo · USDT/BTC"),
+            ("teorico_compra","Fronteira de compra · USDT/BTC"),("teorico_venda","Fronteira de venda · USDT/BTC"),
+            ("total_btc","BTC operacional total"),("total_caixa","USDT operacional total"),
+            ("projetado_btc","BTC projetado"),("projetado_caixa","USDT projetado"),
+            ("projetado_v","Patrimônio projetado · USDT"),("revisao","Revisão da política"),
+            ("regime_data","Regime confirmado (UTC)"),("avaliacao_data","Avaliado (UTC)"))):
+            self.valor(det,k,t,1+i//2,i%2,15)
+        ctk.CTkLabel(detalhes,text="Fronteiras não são preços executáveis. Saldos livres descontam reservas, mas não comprovam saldo na corretora. Resultado antes de impostos.",text_color=MUTED,justify="left",wraplength=690,anchor="w").grid(row=1,column=0,sticky="ew",padx=12,pady=5)
         config.grid_columnconfigure((0,1),weight=1,uniform="cfg")
         self.entradas={}
         grupos=[("Alocação e tolerância",(("bear","Bear • BTC (%)"),("lateral","Lateral • BTC (%)"),("bull","Bull • BTC (%)"),("tolerancia","Tolerância (p.p.)"))),
@@ -107,38 +121,55 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
         op.grid(row=1,column=0,columnspan=2,sticky="ew",padx=5,pady=5)
         op.grid_columnconfigure(1,weight=1)
         ctk.CTkLabel(op,text="Política de venda").grid(row=0,column=0,sticky="w",padx=10,pady=6)
-        self.politica=ctk.CTkOptionMenu(op,values=["Defensiva","Conservadora","Livre"])
+        self.politica=ctk.CTkOptionMenu(op,values=["Defensiva","Conservadora","Livre"],command=self.explicar,fg_color=ACCENT,button_color=ACCENT)
         self.politica.set(p.politica)
         self.politica.grid(row=0,column=1,sticky="ew",padx=10,pady=6)
-        ctk.CTkLabel(op,text="Destino do rebalanceamento").grid(row=1,column=0,sticky="w",padx=10,pady=6)
-        self.destino=ctk.CTkOptionMenu(op,values=["Fronteira","Intermediário","Centro"])
+        ctk.CTkLabel(op,text="Destino do rebalanceamento").grid(row=2,column=0,sticky="w",padx=10,pady=6)
+        self.destino=ctk.CTkOptionMenu(op,values=["Fronteira","Intermediário","Centro"],command=self.explicar,fg_color=ACCENT,button_color=ACCENT)
         self.destino.set(p.destino)
-        self.destino.grid(row=1,column=1,sticky="ew",padx=10,pady=6)
+        self.destino.grid(row=2,column=1,sticky="ew",padx=10,pady=6)
         self.externo=ctk.CTkCheckBox(op,text="Incluir USDT externo declarado (exige disponibilidade real)")
-        self.externo.grid(row=2,column=0,columnspan=2,sticky="w",padx=10,pady=8)
+        self.externo.grid(row=4,column=0,columnspan=2,sticky="w",padx=10,pady=8)
+        self.explicacao=ctk.CTkLabel(op,text="",text_color=MUTED,anchor="w",wraplength=650,justify="left")
+        self.explicacao.grid(row=1,column=0,columnspan=2,sticky="ew",padx=10)
+        self.explicacao_destino=ctk.CTkLabel(op,text="",text_color=MUTED,anchor="w",wraplength=650,justify="left")
+        self.explicacao_destino.grid(row=3,column=0,columnspan=2,sticky="ew",padx=10)
+        self.explicar()
         if p.caixa_externo: self.externo.select()
         ctk.CTkLabel(config,text="BTC externo não é negociável. A política defensiva admite prejuízo apenas em Bear. Parâmetros experimentais.",wraplength=620,justify="left",text_color=MUTED).grid(row=2,column=0,columnspan=2,sticky="w",padx=8,pady=5)
         ctk.CTkButton(config,text="Aplicar parâmetros e regime",command=self.salvar).grid(row=3,column=0,columnspan=2,sticky="ew",padx=6,pady=8)
         Misc.bind(self,"<Map>",lambda _e:self.atualizar(),add="+")
 
-    def cartao(self, pai, chave, titulo, row, col, compacto=False):
-        card=ctk.CTkFrame(pai,fg_color=SURFACE,corner_radius=9)
-        card.grid(row=row,column=col,sticky="nsew",padx=4,pady=4)
-        ctk.CTkLabel(card,text=titulo,anchor="w",text_color=MUTED,font=ctk.CTkFont(size=13)).pack(fill="x",padx=12,pady=(5,0))
-        self.valores[chave]=ctk.CTkLabel(card,text="—",anchor="w",justify="left",font=ctk.CTkFont(size=18 if compacto else 23,weight="bold"))
-        self.valores[chave].pack(fill="x",padx=12,pady=(0,5))
+    def secao(self,pai,row,titulo):
+        frame=ctk.CTkFrame(pai,fg_color=SURFACE,corner_radius=7)
+        frame.grid(row=row,column=0,sticky="ew",padx=4,pady=3)
+        ctk.CTkLabel(frame,text=titulo,font=ctk.CTkFont(size=15,weight="bold"),anchor="w").grid(row=0,column=0,columnspan=3,sticky="ew",padx=12,pady=(5,0))
+        return frame
 
-    def limpar(self, texto):
+    def valor(self,pai,chave,titulo,row,col,tamanho):
+        cel=ctk.CTkFrame(pai,fg_color="transparent")
+        cel.grid(row=row,column=col,sticky="nsew",padx=12,pady=(0,3))
+        ctk.CTkLabel(cel,text=titulo,anchor="w",text_color=MUTED,font=ctk.CTkFont(size=12)).pack(fill="x")
+        label=ctk.CTkLabel(cel,text="—",anchor="w",font=ctk.CTkFont(size=tamanho,weight="bold"))
+        label.pack(fill="x")
+        self.valores[chave]=label
+
+    def explicar(self,*_):
+        self.explicacao.configure(text={"Defensiva":"Admite prejuízo somente em Bear.","Conservadora":"Nunca vende com prejuízo, mesmo acima da faixa.","Livre":"Admite prejuízo em qualquer regime."}[self.politica.get()])
+        self.explicacao_destino.configure(text={"Fronteira":"Ajuste mínimo para retornar à faixa.","Intermediário":"Ajuste até metade entre a fronteira e o alvo.","Centro":"Ajuste até a exposição-alvo."}[self.destino.get()])
+
+    def limpar(self,texto):
         self.snapshot=None
         self.confirmar.configure(state="disabled")
         self.confirmar.grid_remove()
-        self.sinal.configure(text="AGUARDAR",text_color=MUTED)
+        self.sinal.configure(text="SEM INDICAÇÃO",text_color=MUTED)
         self.volume.configure(text="—")
         self.motivo.configure(text=texto)
-        for label in self.valores.values(): label.configure(text="—")
+        for label in self.valores.values(): label.configure(text="—",text_color=("#202833","#E5EDF3"))
         for bar in self.barras.values():
             bar.set(0)
             bar.grid_remove()
+        self.nota_precos.configure(text="Aguardando cálculo.")
 
     def mudou(self, regime):
         self.geracao+=1
@@ -192,6 +223,7 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
     def falha(self,g,msg):
         if g==self.geracao:
             self.limpar("Indicação indisponível: "+msg)
+            self.sinal.configure(text="DADOS BLOQUEADOS",text_color=RED)
             self.status.configure(text="Dados bloqueados",text_color=RED)
 
     def publicar(self,g,rev,e,d):
@@ -205,23 +237,41 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
             self.falha(g,str(exc)); return
         self.snapshot=(rev,e,d)
         p=self.estado.politica
-        self.status.configure(text=f"{self.estado.regime} • {p.politica} • revisão {rev} • cotação {fmt(e['preco'])} USDT",text_color=MUTED)
-        valores=dict(patrimonio=fmt(d.patrimonio)+" USDT",exposicao=fmt(d.exposicao)+"%",
-            btc=fmt(e["btc"],8),caixa=fmt(e["caixa"])+" USDT",compra=fmt(d.gatilho_compra),
-            venda=fmt(d.gatilho_venda),equilibrio=fmt(d.equilibrio),
+        agora=datetime.now(timezone.utc).strftime("%d/%m/%Y %H:%M:%S")
+        regime_data=datetime.fromisoformat(self.estado.historico[-1]["utc"]).astimezone(timezone.utc).strftime("%d/%m/%Y %H:%M")
+        self.status.configure(text=f"{p.politica} · Regime: {regime_data} UTC · Avaliação: {agora} UTC",text_color=MUTED)
+        limites=limites_indicativos(p,self.estado.regime,btc=e["btc"],caixa=e["caixa"],medio=e["medio"])
+        def faixa_preco(intervalo):
+            if intervalo is None: return "Indisponível"
+            lo,hi=intervalo
+            if hi is None: return f"≥ {fmt(lo)}" if lo else "Sem teto"
+            if not lo: return f"≤ {fmt(hi)}"
+            return f"{fmt(lo)} – {fmt(hi)}"
+        valores=dict(preco=fmt(e["preco"]),patrimonio=fmt(d.patrimonio),
+            btc=fmt(max(D(0),D(str(e["btc"]))-p.btc_protegido),8),
+            caixa=fmt(max(D(0),D(str(e["caixa"]))-p.reserva)),
+            compra=faixa_preco(limites[0]),venda=faixa_preco(limites[1]),
+            equilibrio=fmt(d.equilibrio),pm=fmt(e["medio"]),
+            teorico_compra=fmt(d.gatilho_compra),teorico_venda=fmt(d.gatilho_venda),
             faixa=f"{fmt(d.inferior,1)}% – {fmt(d.superior,1)}%",
-            posicao=f"{fmt(d.btc_apos,8)} BTC\n{fmt(d.caixa_apos)} USDT • {fmt(d.exposicao_apos,1)}% BTC",
-            resultado=f"Custo: {fmt(d.custo)} USDT\nResultado: {fmt(d.resultado)} USDT",
-            antes=f"{fmt(d.exposicao,1)}%  /  {fmt(100-d.exposicao,1)}%",
-            depois=f"{fmt(d.exposicao_apos,1)}%  /  {fmt(100-d.exposicao_apos,1)}%")
+            total_btc=fmt(e["btc"],8),total_caixa=fmt(e["caixa"]),
+            projetado_btc=fmt(d.btc_apos,8),projetado_caixa=fmt(d.caixa_apos),
+            projetado_v=fmt(d.patrimonio_apos),revisao=str(rev),
+            regime_data=regime_data,avaliacao_data=agora,
+            custo=fmt(d.custo),resultado=fmt(d.resultado),
+            antes=f"{fmt(d.exposicao,1)}% / {fmt(100-d.exposicao,1)}%",
+            depois=f"{fmt(d.exposicao_apos,1)}% / {fmt(100-d.exposicao_apos,1)}%")
         for k,v in valores.items(): self.valores[k].configure(text=v)
+        self.valores["resultado"].configure(text_color=RED if d.resultado is not None and d.resultado<0 else GREEN if d.resultado is not None and d.resultado>0 else ("#202833","#E5EDF3"))
         for k,valor in (("antes",d.exposicao),("depois",d.exposicao_apos)):
             self.barras[k].set(float(valor/100))
             self.barras[k].grid()
         titulo="VENDA DEFENSIVA" if d.defensiva else d.lado.upper()
-        self.sinal.configure(text=titulo,text_color=GREEN if d.lado=="Comprar" else RED if d.lado in ("Vender","Bloqueado") else MUTED)
+        self.sinal.configure(text=titulo,text_color=GREEN if d.lado=="Comprar" else RED if d.defensiva or d.lado=="Bloqueado" else ("#202833","#E5EDF3"))
         self.volume.configure(text=f"{fmt(d.bruto)} USDT  •  {fmt(d.quantidade,8)} BTC" if d.quantidade else "Sem ordem indicada")
-        self.motivo.configure(text=d.motivo+f" Patrimônio após: {fmt(d.patrimonio_apos)} USDT.")
+        self.motivo.configure(text=d.motivo)
+        self.nota_precos.configure(text="Saldos e regime atuais; custos e limites incluídos. Arredondamento pode alterar a fronteira.")
+        self.detalhes.configure(text="BTC externo excluído. USDT externo "+("incluído por opção." if p.caixa_externo else "excluído.")+" Execução manual.")
         self.confirmar.configure(state="normal" if d.defensiva else "disabled")
         if d.defensiva: self.confirmar.grid()
         else: self.confirmar.grid_remove()
