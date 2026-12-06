@@ -1,0 +1,29 @@
+name: RPCR visual evidence
+on:
+  pull_request:
+    paths:
+      - 'gui/janela_rpcr.py'
+      - 'backend/estrategia_rpcr.py'
+      - 'tests/rpcr_visual_evidence.py'
+      - '.github/workflows/rpcr-visual-evidence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install GUI dependencies
+        run: python -m pip install "$(grep '^customtkinter==' requirements.txt)" pillow
+      - name: Capture actual RPCR interface
+        run: xvfb-run -a -s "-screen 0 1280x1100x24" python -m tests.rpcr_visual_evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: RPCR-Visual-Evidence
+          path: rpcr-visual-evidence/*.png
+          if-no-files-found: error
