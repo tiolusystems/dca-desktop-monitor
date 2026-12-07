@@ -31,10 +31,10 @@ class ReleaseChannelTests(unittest.TestCase):
         self.enterContext(patch("backend.app_lifecycle.CHANNEL", self.cache))
         self.enterContext(patch("backend.app_lifecycle.platform.system", return_value="Windows"))
         self.enterContext(patch("backend.app_lifecycle.platform.machine", return_value="x86_64"))
-        self.name = "DCA-Monitor-v1.1.0-Windows-x64.zip"
-        self.location = channel.RELEASE_PAGE.replace("/latest", "/tag/v1.1.0")
+        self.name = "DCA-Monitor-v1.1.1-Windows-x64.zip"
+        self.location = channel.RELEASE_PAGE.replace("/latest", "/tag/v1.1.1")
         self.release = {
-            "tag_name": "v1.1.0", "draft": False, "prerelease": False,
+            "tag_name": "v1.1.1", "draft": False, "prerelease": False,
             "assets": [{
                 "name": self.name, "browser_download_url": self.location.replace("/tag/", "/download/") + "/" + self.name,
                 "digest": "sha256:" + "a" * 64, "size": 4096,
@@ -55,7 +55,7 @@ class ReleaseChannelTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=6) as pool:
             results = list(pool.map(lambda _: self.check(), range(12)))
         self.assertTrue(all(result["download_disponivel"] for result in results))
-        self.assertFalse(self.check("1.1.0")["download_disponivel"])
+        self.assertFalse(self.check("1.1.1")["download_disponivel"])
         self.open.assert_called_once()
         self.monotonic += channel.CACHE_SECONDS
         self.assertTrue(self.check()["download_disponivel"])
@@ -75,7 +75,7 @@ class ReleaseChannelTests(unittest.TestCase):
         self.assertEqual(result["estado"], "limite_api")
         self.assertIn("HTTP 403", result["mensagem"])
         self.assertIn("cota", result["mensagem"])
-        self.assertEqual(result["versao_publicada"], "1.1.0")
+        self.assertEqual(result["versao_publicada"], "1.1.1")
         self.assertEqual(result["pagina"], channel.RELEASE_PAGE)
         self.assertFalse(result["download_disponivel"])
         self.assertEqual(self.open.call_args.args[0].get_method(), "HEAD")
@@ -124,9 +124,9 @@ class ReleaseChannelTests(unittest.TestCase):
 
     def test_fallback_rejects_redirects_outside_canonical_stable_release(self):
         for location in (
-            "https://example.com/tiolusystems/dca-desktop-monitor/releases/tag/v1.1.0",
-            "http://github.com/tiolusystems/dca-desktop-monitor/releases/tag/v1.1.0",
-            "https://github.com/other/dca-desktop-monitor/releases/tag/v1.1.0",
+            "https://example.com/tiolusystems/dca-desktop-monitor/releases/tag/v1.1.1",
+            "http://github.com/tiolusystems/dca-desktop-monitor/releases/tag/v1.1.1",
+            "https://github.com/other/dca-desktop-monitor/releases/tag/v1.1.1",
             self.location + "-rc1",
             self.location + "?redirect=other",
         ):
