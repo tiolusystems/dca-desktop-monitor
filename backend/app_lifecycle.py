@@ -12,15 +12,14 @@ import os
 import re
 import tempfile
 
+from backend.release_channel import (
+    CHANNEL, RELEASE_ENDPOINT, RELEASE_PAGE, VERSION_PATTERN, http_problem,
+)
 from backend.storage_sqlite import diretorio_dados_padrao
 from backend.windows_lifecycle import comparar_versoes
 
-RELEASE_ENDPOINT = (
-    "https://api.github.com/repos/tiolusystems/dca-desktop-monitor/releases/latest"
-)
 APP_VERSION = "1.1.0"  # experimental RPCR strategy; no historical P/L migration
 DEFAULTS = {"minimizar_para_bandeja": False}
-VERSION_PATTERN = re.compile(r"^v?([0-9]+\.[0-9]+\.[0-9]+)$")
 
 
 def arquivo_preferencias(data_dir=None):
@@ -60,33 +59,22 @@ def salvar_preferencias(prefs, data_dir=None):
 
 
 def verificar_release_estavel(*, versao_atual=APP_VERSION, fetch=None):
-    """Only GitHub Releases/latest; PRs and branch heads are never updates.
-
-    A published version is NOT an approved package. There is no updater,
-    signature or downloader in this function.
-    """
-    def buscar():
-        req = Request(
-            RELEASE_ENDPOINT,
-            headers={"Accept": "application/vnd.github+json",
-                     "User-Agent": "DCA-Monitor-Desktop"},
-        )
-        with urlopen(req, timeout=8) as result:
-            return json.loads(result.read(500_000).decode("utf-8"))
-
-    try:
-        raw = (fetch or buscar)()
-    except HTTPError as exc:
-        if exc.code == 404:
-            return {"estado": "sem_release",
-                    "mensagem": "Nenhuma versão estável publicada no canal oficial.",
-                    "download_disponivel": False}
-        return {"estado": "erro_rede", "mensagem": f"HTTP {exc.code}: verificação não concluída.",
-                "download_disponivel": False}
-    except (URLError, OSError, TimeoutError, ValueError) as exc:
-        return {"estado": "offline",
-                "mensagem": f"Não foi possível verificar online: {exc}",
-                "download_disponivel": False}
+    """Check the official release and require complete API metadata for packages."""
+    if fetch is None:
+        raw, problem = CHANNEL.consultar()
+        if problem:
+            return problem
+    else:
+        try:
+            raw = fetch()
+        except HTTPError as exc:
+            with exc:
+                state, message = http_problem(exc)
+            return {"estado": state, "mensagem": message,
+                    "pagina": RELEASE_PAGE, "download_disponivel": False}
+        except (URLError, OSError, ValueError):
+            return {"estado": "offline", "mensagem": "Não foi possível consultar a API do GitHub.",
+                    "pagina": RELEASE_PAGE, "download_disponivel": False}
     if not isinstance(raw, dict) or raw.get("draft") or raw.get("prerelease"):
         return {"estado": "invalido", "mensagem": "Release ausente, não estável ou inválida.",
                 "download_disponivel": False}
