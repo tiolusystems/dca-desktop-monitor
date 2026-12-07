@@ -5,6 +5,7 @@ from datetime import datetime,timedelta
 from backend.estrategia_ciclica import PoliticaCiclica,avaliar
 from backend.ciclo_estado import inicializar,atualizar,aplicar,calcular,reconciliar,salvar_estado,ler_estado,FORMATO
 from backend.rpcr_marco import hash_dados
+from backend.gpo_gestao import indicadores,cenarios
 
 class EscadasTest(unittest.TestCase):
     def d(self,**kw):
@@ -50,3 +51,30 @@ class EscadasTest(unittest.TestCase):
         with self.assertRaises(ValueError):reconciliar(s3,cap2,w2,comprado=0,vendido=0,evidencia="Extrato real conferido")
         with tempfile.TemporaryDirectory() as tmp:
             salvar_estado(tmp,s3);self.assertEqual(ler_estado(tmp),s3)
+
+    def test_dupla_reserva_e_acima_alvo(self):
+        d=self.d(preco=150000)
+        self.assertEqual(d.nivel_venda,D(85))
+        self.assertGreaterEqual(d.btc_apos,D(".015"))
+        self.assertEqual(self.d(preco=150000,btc=".015",vendido=".085").lado,"Aguardar")
+        d=self.d(preco=30000,caixa=5000,caixa_inicial=10000)
+        self.assertGreaterEqual(d.caixa_apos,D(2000))
+        self.assertEqual(self.d(preco=150000,btc=".01",btc_inicial=".1").lado,"Aguardar")
+        self.assertEqual(self.d(preco=30000,caixa=1000,caixa_inicial=10000).lado,"Aguardar")
+        for p in (replace(PoliticaCiclica(),reserva_pct=D(0)),replace(PoliticaCiclica(),btc_reserva_pct=D(0))):
+            with self.assertRaises(ValueError):PoliticaCiclica.ler(__import__("dataclasses").asdict(p))
+    def test_gestao(self):
+        from backend.gpo_gestao import iniciar,avancar,invalidar
+        origem={"tipo":"diario_operacional"}
+        w=(D(".1"),D(5000),D(81000),origem);g=iniciar(w)
+        b=dict(Data="2025-01-01 10:00:00",Moeda="BTC",Operacao="compra",Valor_USDT="700",Quantidade=".01",Taxa_Corretagem_USDT="1")
+        w1=(D(".11"),D(4299),D(8801)/D(".11"),origem);g=avancar(g,[b],w1)
+        self.assertEqual(g["fluxo_externo"],0);self.assertEqual(g["taxas"],1)
+        s=dict(Data="2025-01-02 10:00:00",Moeda="BTC",Operacao="venda",Valor_USDT="1000",Quantidade=".01",Taxa_Corretagem_USDT="1")
+        w2=(D(".1"),D(6298),w1[2],origem);g=avancar(g,[s],w2)
+        a=indicadores(g,100000,w2)
+        self.assertEqual(g["fluxo_externo"],D(1000));self.assertEqual(a["taxas"],2)
+        self.assertAlmostEqual(a["realizado"],D(999)-D(".01")*w1[2])
+        self.assertEqual(a["excedente"],D(298))
+        self.assertEqual(cenarios(".1",6298,[30000])[0][1],9298)
+        self.assertIsNone(indicadores(invalidar(g,w2),100000,w2)["realizado"])

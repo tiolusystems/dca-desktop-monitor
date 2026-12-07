@@ -10,6 +10,7 @@ from backend.rpcr_estado import carteira_rpcr,serializar
 from backend.rpcr_marco import capturar,hash_dados,DATA
 from backend.operation_integrity import validar_campos
 from backend.trading_fees import taxa_da_operacao,taxa_informada
+from backend import gpo_gestao
 
 ARQUIVO_CICLO="estrategia-ciclica-v1.json"
 FORMATO="PM-ESCADAS-1"; Z=D(0)
@@ -24,6 +25,7 @@ def ler_estado(pasta):
     for i,m in enumerate(s["historico"],1):
         if m["revisao"]!=i:raise ValueError("Revisão inválida.")
         PoliticaCiclica.ler(m["politica"])
+        gpo_gestao.validar(m["gestao"])
         if min(dec(m["pm_compra"]),dec(m["pm_venda"]))<=Z or min(dec(m["comprado"]),dec(m["vendido"]))<Z:
             raise ValueError("Âncoras ou execuções inválidas.")
         if type(m["n"]) is not int or m["n"]<0 or not isinstance(m["origem"],dict):raise ValueError("Base inválida.")
@@ -61,7 +63,7 @@ def inicializar(s,p,captura,carteira):
     if not q or pm is None:raise ValueError("Para iniciar, confirme posição BTC com preço médio documentado.")
     p=PoliticaCiclica.ler(asdict(p))
     if p.alvo<=pm*(1+p.lucro_minimo/D(100))/(1-p.taxa/D(100)):raise ValueError("Alvo deve superar PM e lucro mínimo líquido.")
-    return anexar(s,dict(politica=asdict(p),pm_compra=pm,pm_venda=pm,comprado=Z,vendido=Z),captura,carteira,"inicio")
+    return anexar(s,dict(politica=asdict(p),pm_compra=pm,pm_venda=pm,comprado=Z,vendido=Z,gestao=gpo_gestao.iniciar(carteira)),captura,carteira,"inicio")
 
 def novos(m,captura,origem,*,reconciliar=False):
     ops,outros=captura;n=m["n"]
@@ -88,8 +90,13 @@ def atualizar(s,captura,carteira):
     m=s["historico"][-1];ops,_=captura
     b,v,dirs=novos(m,captura,carteira[3])
     if len(dirs)>1:raise ValueError("Compras e vendas desde a última conferência. Reconcile os acumulados antes de nova indicação.")
-    if len(ops)==m["n"]:return s
-    novo=dict(m,comprado=dec(m["comprado"])+b,vendido=dec(m["vendido"])+v)
+    if len(ops)==m["n"]:
+        g=m["gestao"]
+        if (q,c,pm)!=(dec(g["btc_ultimo"]),dec(g["caixa_ultimo"]),None if g["pm_ultimo"] is None else dec(g["pm_ultimo"])):
+            raise ValueError("Saldos mudaram sem registro. Reconcile o plano.")
+        return s
+    novo=dict(m,comprado=dec(m["comprado"])+b,vendido=dec(m["vendido"])+v,
+              gestao=gpo_gestao.avancar(m["gestao"],ops[m["n"]:],carteira))
     # Only an actual opposite execution rearms that ladder.
     if dirs=={"compra"}:
         novo.update(pm_venda=pm,vendido=Z)
@@ -111,7 +118,8 @@ def calcular(s,captura,carteira,preco):
     s=atualizar(s,captura,carteira);m=s["historico"][-1]
     q,c,pm=carteira_valida(carteira)
     d=avaliar(PoliticaCiclica.ler(m["politica"]),btc=q,caixa=c,preco=preco,medio=pm,
-              pm_compra=m["pm_compra"],pm_venda=m["pm_venda"],comprado=m["comprado"],vendido=m["vendido"])
+              pm_compra=m["pm_compra"],pm_venda=m["pm_venda"],comprado=m["comprado"],vendido=m["vendido"],
+              caixa_inicial=m["gestao"]["caixa_inicial"],btc_inicial=m["gestao"]["btc_inicial"])
     return s,d
 
 def reconciliar(s,captura,carteira,*,comprado,vendido,evidencia):
@@ -123,4 +131,4 @@ def reconciliar(s,captura,carteira,*,comprado,vendido,evidencia):
     if ext is not None:minimo_b+=ext[0];minimo_v+=ext[1]
     if b<minimo_b or v<minimo_v:raise ValueError("Totais não podem ser menores que execuções já observadas.")
     if not 8<=len(evidencia.strip())<=500:raise ValueError("Informe referência de evidência.")
-    return anexar(s,dict(m,comprado=b,vendido=v,evidencia=evidencia.strip()),captura,carteira,"reconciliacao")
+    return anexar(s,dict(m,comprado=b,vendido=v,evidencia=evidencia.strip(),gestao=gpo_gestao.invalidar(m["gestao"],carteira)),captura,carteira,"reconciliacao")

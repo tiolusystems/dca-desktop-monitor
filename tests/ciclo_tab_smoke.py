@@ -22,6 +22,11 @@ def main():
             px.precos_para_avaliacao.return_value={"BTC":120000}
             tab.atualizar();esperar(root,lambda:tab.sinal.cget("text")=="VENDER")
             assert tab.snapshot.nivel_venda==80
+            assert tab.snapshot.btc_apos>=tab.snapshot.reserva_btc
+            assert tab.rel["realizado"].cget("text")=="0,00"
+            tab.preco_sim.insert(0,"30000");tab.simular();assert "8.000,00" in tab.sim_result.cget("text")
+            px.precos_para_avaliacao.return_value={"BTC":150000}
+            tab.atualizar();esperar(root,lambda:tab.snapshot is not None and tab.snapshot.nivel_venda==85)
             px.precos_para_avaliacao.return_value={}
             tab.atualizar();esperar(root,lambda:tab.sinal.cget("text")=="DADOS BLOQUEADOS")
         finally:root.destroy()
