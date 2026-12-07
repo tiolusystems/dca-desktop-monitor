@@ -52,6 +52,24 @@ def main():
             captura("05_tema_claro.png")
             tab.tabs.set("Detalhes")
             captura("06_detalhes.png")
+            tab.tabs.set("Decisão")
+            p=dm._store.diretorio/"evidencias"
+            p.mkdir(exist_ok=True)
+            (p/"historico-ativo.json").write_text("{}")
+            tab.atualizar()
+            esperar(root,lambda:tab.sinal.cget("text")=="DADOS BLOQUEADOS")
+            captura("07_marco_necessario.png")
+            dialog=tab.confirmar_saldos()
+            root.update()
+            for k,v in dict(btc=".1",usdt="4000",pm="60000",custodia="Binance Spot",evidencia="Extrato fictício").items():
+                dialog.campos_marco[k].insert(0,v)
+            dialog.aceite_marco.select()
+            root.update()
+            x,y=dialog.winfo_rootx(),dialog.winfo_rooty()
+            ImageGrab.grab(bbox=(x,y,x+dialog.winfo_width(),y+dialog.winfo_height())).save(out/"08_confirmar_saldos.png")
+            dialog.btn_marco.invoke()
+            esperar(root,lambda:"4.000,00" in tab.valores["caixa"].cget("text"))
+            captura("09_marco_operacional.png")
         finally:
             root.destroy()
 

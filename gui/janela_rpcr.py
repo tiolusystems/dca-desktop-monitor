@@ -46,6 +46,8 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
         ctk.CTkLabel(cab,text="Tendência informada",text_color=MUTED,anchor="w").grid(row=2,column=0,sticky="w")
         self.regime=ctk.CTkSegmentedButton(cab,values=list(REGIMES),command=self.mudou,height=34,selected_color=ACCENT,font=ctk.CTkFont(size=14,weight="bold"))
         self.regime.grid(row=3,column=0,columnspan=2,sticky="ew",pady=(0,3))
+        self.btn_saldos=ctk.CTkButton(cab,text="Confirmar saldos",width=145,fg_color=ACCENT,command=self.confirmar_saldos)
+        self.btn_saldos.grid(row=2,column=1,sticky="e",pady=3)
         self.regime.set(self.estado.regime if self.estado and self.estado.regime else "")
         self.tabs=ctk.CTkTabview(self,height=390,fg_color="transparent",segmented_button_selected_color=ACCENT)
         self.tabs.grid(row=1,column=0,sticky="ew",padx=8,pady=(0,5))
@@ -91,7 +93,6 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
         rodape.grid_columnconfigure(0,weight=1)
         self.detalhes=ctk.CTkLabel(rodape,text="BTC externo excluído. Execução manual.",text_color=MUTED,anchor="w",justify="left",wraplength=500)
         self.detalhes.grid(row=0,column=0,sticky="ew")
-        ctk.CTkButton(rodape,text="Confirmar saldos",width=145,fg_color=ACCENT,command=self.confirmar_saldos).grid(row=1,column=0,sticky="w",pady=3)
         ctk.CTkButton(rodape,text="Recalcular",width=110,fg_color=ACCENT,command=self.atualizar).grid(row=0,column=1,sticky="e")
         detalhes.grid_columnconfigure(0,weight=1)
         det=self.secao(detalhes,0,"Base de cálculo e auditoria")
@@ -172,6 +173,7 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
             bar.set(0)
             bar.grid_remove()
         self.nota_precos.configure(text="Aguardando cálculo.")
+        self.detalhes.configure(text="Fonte operacional ainda não validada. Execução manual.")
 
     def mudou(self, regime):
         self.geracao+=1
@@ -209,7 +211,8 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
             return
         janela=ctk.CTkToplevel(self)
         janela.title("Confirmar saldos operacionais RPCR")
-        janela.geometry("660x490")
+        janela.geometry("660x540")
+        janela.minsize(640,520)
         janela.transient(self.winfo_toplevel())
         janela.grab_set()
         janela.grid_columnconfigure(1,weight=1)
@@ -217,9 +220,10 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
         aviso=("Confira a posição atual na corretora. Inclua somente BTC e USDT negociáveis; "
                "exclua autocustódia, valores bloqueados e caixa não destinado à estratégia. "
                "O marco substitui apenas a base RPCR; todos os lançamentos já existentes "
-               "serão considerados incluídos nos saldos. Use uma única conta operacional ou contas conciliadas.")
+               "serão considerados incluídos nos saldos. Registre depois apenas operações das contas conciliadas neste marco.")
         ctk.CTkLabel(janela,text=aviso,wraplength=615,justify="left",anchor="w").grid(row=1,column=0,columnspan=2,sticky="ew",padx=16,pady=5)
         campos={}
+        janela.campos_marco=campos
         for i,(k,t) in enumerate((("btc","BTC disponível"),("usdt","USDT disponível"),("pm","Preço médio · USDT/BTC"),("custodia","Corretora / conta"),("evidencia","Referência do extrato / custo")),2):
             ctk.CTkLabel(janela,text=t,anchor="w").grid(row=i,column=0,sticky="w",padx=16,pady=5)
             campo=ctk.CTkEntry(janela)
@@ -227,6 +231,7 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
             campos[k]=campo
         ctk.CTkLabel(janela,text="Preço médio obrigatório se houver BTC; deixe vazio se BTC = 0.",text_color=MUTED,anchor="w",wraplength=610).grid(row=7,column=0,columnspan=2,sticky="ew",padx=16)
         aceite=ctk.CTkCheckBox(janela,text="Conferi os valores e todas as operações até agora.")
+        janela.aceite_marco=aceite
         aceite.grid(row=8,column=0,columnspan=2,sticky="w",padx=16,pady=12)
         erro=ctk.CTkLabel(janela,text="",text_color=RED,wraplength=610,justify="left")
         erro.grid(row=9,column=0,columnspan=2,sticky="ew",padx=16)
@@ -244,7 +249,9 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
             self.limpar("Marco confirmado. Aplique o regime e desative USDT externo, se necessário.")
             self.status.configure(text="Marco operacional confirmado.",text_color=MUTED)
             self.atualizar()
-        ctk.CTkButton(janela,text="Confirmar marco",command=gravar,fg_color=ACCENT).grid(row=10,column=0,columnspan=2,sticky="ew",padx=16,pady=8)
+        janela.btn_marco=ctk.CTkButton(janela,text="Confirmar marco",command=gravar,fg_color=ACCENT)
+        janela.btn_marco.grid(row=10,column=0,columnspan=2,sticky="ew",padx=16,pady=8)
+        return janela
 
     def atualizar(self):
         if not self.winfo_ismapped() or not self.estado or not self.estado.politica: return
