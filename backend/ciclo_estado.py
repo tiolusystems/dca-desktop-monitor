@@ -117,3 +117,52 @@ def calcular(s,captura,carteira,preco,*,max365=None,max_bull=None):
         max365=m365,caixa_base=m["caixa_base"],comprado=comprado,btc_base=m["btc_base"],
         vendido=vendido,pm_bull=m["pm_bull"],max_bull=mb)
     return d,m365,mb
+
+def registrar_avanco(s,captura,carteira,m365,mb):
+    """Seal every observed execution in the prefix; deletion cannot free budget."""
+    m=s["historico"][-1];ops,outros=captura
+    comprado,vendido=progresso(m,captura,carteira[3])
+    n=len(ops)
+    if (n==m["n"] and dec(m["max365"])==m365 and
+            (mb is None or dec(m["max_bull"])==mb)):
+        return s
+    corte=max([m["data_local"]]+[op["Data"] for op in ops[m["n"]:]])
+    item=dict(m,revisao=len(s["historico"])+1,max365=str(m365),
+              max_bull=None if mb is None else str(mb),
+              comprado_base=str(comprado),vendido_base=str(vendido),
+              n=n,hash=hash_dados(ops),data_local=corte,
+              utc=datetime.now(timezone.utc).isoformat(),evento="avanco")
+    return {"formato":FORMATO,"historico":s["historico"]+[item]}
+
+def reconciliar(s,captura,carteira,*,comprado,vendido,evidencia):
+    """Explicit cumulative confirmation after a changed wallet/diary.
+    Never reopens the cycle's cash budget or reduces observed execution totals.
+    """
+    if not s["historico"]: raise ValueError("Nenhum ciclo ativo.")
+    m=s["historico"][-1];ops,outros=captura
+    q,c,pm,origem=carteira
+    b,v=dec(comprado),dec(vendido)
+    if b<dec(m["comprado_base"]) or v<dec(m["vendido_base"]):
+        raise ValueError("Totais não podem ser inferiores aos já confirmados.")
+    if len(evidencia.strip())<8 or len(evidencia)>500: raise ValueError("Informe referência de extrato ou justificativa documentada.")
+    if min(q,c)<Z or (q and (pm is None or pm<=Z)): raise ValueError("Carteira não conciliada.")
+    now=datetime.now().astimezone();corte=now.strftime(DATA)
+    if any(op["Data"]>corte for op in ops): raise ValueError("Diário com operação futura.")
+    # If the old prefix is still present, observed subsequent BTC executions
+    # must not be discarded even when the wallet origin has been reconfirmed.
+    n=m["n"]
+    if len(ops)>=n and hash_dados(ops[:n])==m["hash"]:
+        for i,op in enumerate(ops[n:],n+1):
+            validar_campos(op,i)
+            if op["Moeda"]=="BTC" and not taxa_informada(op):
+                raise ValueError("Taxa de BTC ausente; corrija o registro antes de reconciliar.")
+        old_b,old_v=dec(m["comprado_base"]),dec(m["vendido_base"])
+        for op in ops[n:]:
+            if op["Moeda"]!="BTC": continue
+            if op["Operacao"]=="compra": old_b+=dec(op["Valor_USDT"])+taxa_da_operacao(op)
+            else: old_v+=dec(op["Quantidade"])
+        if b<old_b or v<old_v: raise ValueError("Totais inferiores às execuções do diário.")
+    item=dict(m,revisao=len(s["historico"])+1,comprado_base=str(b),vendido_base=str(v),
+              n=len(ops),hash=hash_dados(ops),outros=outros,origem=origem,data_local=corte,
+              utc=now.astimezone(timezone.utc).isoformat(),evento="reconciliacao",evidencia=evidencia.strip())
+    return {"formato":FORMATO,"historico":s["historico"]+[item]}
