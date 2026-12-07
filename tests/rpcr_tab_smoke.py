@@ -56,6 +56,13 @@ def main():
             tab=abrir()
             assert tab.estado.regime=="Lateral"
             assert len(tab.estado.historico)==2
+            from backend.rpcr_marco import capturar, salvar_marco
+            salvar_marco(dm,btc=".1",usdt="4000",pm="60000",custodia="Binance Spot",
+                         evidencia="Extrato de teste",captura_confirmada=capturar(dm))
+            precos.precos_para_avaliacao.return_value={"BTC":50000}
+            tab.atualizar()
+            esperar(root,lambda:"4.000,00" in tab.valores["caixa"].cget("text"))
+            assert tab.snapshot[1]["origem"]["tipo"]=="marco_declarado"
         finally:
             root.destroy()
 
