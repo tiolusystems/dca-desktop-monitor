@@ -4,6 +4,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 import sys
 import threading
+import webbrowser
 import customtkinter as ctk
 
 from backend.app_lifecycle import (
@@ -11,6 +12,7 @@ from backend.app_lifecycle import (
     verificar_release_estavel, baixar_atualizacao_verificada,
     preparar_atualizacao_manual,
 )
+from backend.release_channel import RELEASE_PAGE
 from backend.backup_sqlite import (
     verificar_manifesto_sqlite, preparar_restauracao_sqlite,
 )
@@ -57,10 +59,15 @@ class JanelaAplicativo(ctk.CTkToplevel):
             "Não verificado. Consultaremos apenas GitHub Releases estáveis, "
             "nunca branches ou PRs. Nenhuma atualização é baixada automaticamente.",
         )
-        ctk.CTkButton(
+        self._btn_verificar_atualizacao = ctk.CTkButton(
             updates,text="Verificar atualizações",fg_color=BG_INPUT,
             command=self._verificar_atualizacoes,
-        ).pack(anchor="w",padx=12,pady=(7,4))
+        )
+        self._btn_verificar_atualizacao.pack(anchor="w",padx=12,pady=(7,4))
+        ctk.CTkButton(
+            updates, text="Abrir downloads oficiais no GitHub", fg_color=BG_INPUT,
+            command=lambda: webbrowser.open(RELEASE_PAGE),
+        ).pack(anchor="w", padx=12, pady=4)
         self._btn_instalar=ctk.CTkButton(
             updates,text="Baixar atualização",
             state="disabled",fg_color=BG_INPUT,
@@ -212,6 +219,7 @@ class JanelaAplicativo(ctk.CTkToplevel):
         return lbl
 
     def _verificar_atualizacoes(self):
+        self._btn_verificar_atualizacao.configure(state="disabled")
         self._atualizacao_encontrada = None
         self._download_verificado = None
         self._btn_backup_atualizacao.configure(state='disabled')
@@ -223,6 +231,7 @@ class JanelaAplicativo(ctk.CTkToplevel):
             def complete():
                 if not self.winfo_exists():
                     return
+                self._btn_verificar_atualizacao.configure(state="normal")
                 self._atualizacao_encontrada = (
                     result if result.get("download_disponivel") else None
                 )
