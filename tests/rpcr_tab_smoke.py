@@ -56,6 +56,23 @@ def main():
             tab=abrir()
             assert tab.estado.regime=="Lateral"
             assert len(tab.estado.historico)==2
+            from backend.rpcr_marco import carregar_marcos
+            precos.precos_para_avaliacao.return_value={"BTC":50000}
+            p=dm._store.diretorio/"evidencias"
+            p.mkdir(exist_ok=True)
+            (p/"historico-ativo.json").write_text("{}")
+            tab.atualizar()
+            esperar(root,lambda:"Histórico integral" in tab.motivo.cget("text"))
+            dialog=tab.confirmar_saldos()
+            root.update()
+            for k,v in dict(btc=".1",usdt="4000",pm="60000",custodia="Binance Spot",evidencia="Extrato de teste").items():
+                dialog.campos_marco[k].insert(0,v)
+            dialog.btn_marco.invoke()
+            assert not carregar_marcos(dm._store.diretorio)
+            dialog.aceite_marco.select()
+            dialog.btn_marco.invoke()
+            esperar(root,lambda:"4.000,00" in tab.valores["caixa"].cget("text") and tab.sinal.winfo_viewable())
+            assert tab.snapshot[1]["origem"]["tipo"]=="marco_declarado"
         finally:
             root.destroy()
 

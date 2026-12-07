@@ -54,3 +54,7 @@ RPCR é um módulo experimental e indicativo. Não envia ordens. A publicação
 oficial exige nova validação dos pacotes para esta versão e aprovação
 administrativa do SHA exato de main no ambiente production. Não reutilizar
 arquivos v1.0.3 como atualização. A validação com os sinais históricos reais do indicador externo permanece pendente.
+
+## Marco operacional declarado
+Histórico documental ativo exige confirmação de BTC e USDT negociáveis, PM documentado (se BTC positivo), custódia e referência de extrato/custo. O marco é exclusivo da estratégia, não é somado ao histórico. Prefixo do diário e demais posições/custódias são identificados por SHA-256. Somente lançamentos posteriores ao marco entram no cálculo. Alterações anteriores, retroatividade, custódias alteradas e taxas desconhecidas bloqueiam até nova conferência. Compras e vendas de outras moedas impactam caixa USDT; USDC não é USDT. USDT externo deve estar desativado. O backup portátil inclui o histórico de marcos. Se o diário global recusar novos registros, não contorne sua validação: reconfirme os saldos reais. Confirme disponibilidade na corretora antes de executar.
+Candidata 1.1.2: confirme os saldos pelo botão no cabeçalho da aba Estratégia BTC. O usuário precisa manter operações posteriores restritas ao conjunto de contas declarado, e reconfirmar o marco após transferências não representadas no diário.

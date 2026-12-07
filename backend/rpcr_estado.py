@@ -70,7 +70,19 @@ class EstadoRPCR:
             os.fsync(arq.fileno())
         gravar_json(self.ultima, linha)
 
-def carteira_rpcr(dm, engine, incluir_externo=False):
+def carteira_rpcr(dm, engine, incluir_externo=False, *, com_origem=False):
+    from backend.rpcr_marco import carregar_marcos, capturar, calcular_marco
+    pasta=Path(dm._store.diretorio)
+    marcos=carregar_marcos(pasta)
+    if marcos:
+        if incluir_externo:
+            raise ValueError("Marco já inclui o caixa declarado disponível. Desative USDT externo nos Parâmetros.")
+        marco=marcos[-1]
+        valores=calcular_marco(marco,capturar(dm))
+        origem={"tipo":"marco_declarado","revisao":marco["revisao"],"utc":marco["utc"],"custodia":marco["custodia"]}
+        return (*valores,origem) if com_origem else valores
+    if (pasta/"evidencias"/"historico-ativo.json").exists():
+        raise ValueError("Histórico integral não certifica saldo operacional. Use Confirmar saldos na aba Estratégia BTC.")
     from backend.custody_ledger import apurar_custodia
     ops = dm.carregar_operacoes_precisas()
     iniciais = dm.carregar_posicoes_iniciais()
@@ -78,7 +90,9 @@ def carteira_rpcr(dm, engine, incluir_externo=False):
     total = port.get("totais", {})
     btc = port.get("BTC", {})
     if total.get("pendencias_conciliacao") or btc.get("conciliado") is False:
-        raise ValueError("Diário com pendências de conciliação. Confira o histórico.")
+        pendencias=total.get("pendencias_conciliacao") or []
+        moedas=", ".join(sorted({p["moeda"] for p in pendencias})) or "BTC"
+        raise ValueError(f"Diário não conciliado ({moedas}); pode afetar BTC ou USDT. Use Confirmar saldos.")
     q = numero(btc.get("quantidade_final", 0))
     c = numero(total.get("caixa_usdt", 0))
     if incluir_externo:
@@ -87,4 +101,5 @@ def carteira_rpcr(dm, engine, incluir_externo=False):
             raise ValueError("Custódia externa não conciliada.")
         c += sum((numero(x["Quantidade"]) for x in ext["saldos"]
                   if str(x["Moeda"]).upper()=="USDT"), numero(0))
-    return q, c, btc.get("pmc_final")
+    valores=(q,c,btc.get("pmc_final"))
+    return (*valores,{"tipo":"diario_operacional"}) if com_origem else valores

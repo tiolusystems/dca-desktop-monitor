@@ -5,6 +5,7 @@ from decimal import Decimal as D
 import customtkinter as ctk
 from backend.estrategia_rpcr import PoliticaRPCR, REGIMES, avaliar_rpcr, limites_indicativos
 from backend.rpcr_estado import EstadoRPCR, carteira_rpcr
+from backend.rpcr_marco import capturar, salvar_marco
 from backend.ui_dispatch import UiDispatcher
 
 ABA = "Estratégia BTC"
@@ -45,6 +46,8 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
         ctk.CTkLabel(cab,text="Tendência informada",text_color=MUTED,anchor="w").grid(row=2,column=0,sticky="w")
         self.regime=ctk.CTkSegmentedButton(cab,values=list(REGIMES),command=self.mudou,height=34,selected_color=ACCENT,font=ctk.CTkFont(size=14,weight="bold"))
         self.regime.grid(row=3,column=0,columnspan=2,sticky="ew",pady=(0,3))
+        self.btn_saldos=ctk.CTkButton(cab,text="Confirmar saldos",width=145,fg_color=ACCENT,command=self.confirmar_saldos)
+        self.btn_saldos.grid(row=2,column=1,sticky="e",pady=3)
         self.regime.set(self.estado.regime if self.estado and self.estado.regime else "")
         self.tabs=ctk.CTkTabview(self,height=390,fg_color="transparent",segmented_button_selected_color=ACCENT)
         self.tabs.grid(row=1,column=0,sticky="ew",padx=8,pady=(0,5))
@@ -170,6 +173,7 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
             bar.set(0)
             bar.grid_remove()
         self.nota_precos.configure(text="Aguardando cálculo.")
+        self.detalhes.configure(text="Fonte operacional ainda não validada. Execução manual.")
 
     def mudou(self, regime):
         self.geracao+=1
@@ -199,6 +203,58 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
         self.tabs.set("Decisão")
         self.atualizar()
 
+    def confirmar_saldos(self):
+        try:
+            captura=capturar(self.dm)
+        except Exception as exc:
+            messagebox.showerror("Saldos operacionais",str(exc),parent=self)
+            return
+        janela=ctk.CTkToplevel(self)
+        janela.title("Confirmar saldos operacionais RPCR")
+        janela.geometry("660x540")
+        janela.minsize(640,520)
+        janela.transient(self.winfo_toplevel())
+        janela.grab_set()
+        janela.grid_columnconfigure(1,weight=1)
+        ctk.CTkLabel(janela,text="Marco operacional · BTC / USDT",font=ctk.CTkFont(size=21,weight="bold")).grid(row=0,column=0,columnspan=2,sticky="w",padx=16,pady=10)
+        aviso=("Confira a posição atual na corretora. Inclua somente BTC e USDT negociáveis; "
+               "exclua autocustódia, valores bloqueados e caixa não destinado à estratégia. "
+               "O marco substitui apenas a base RPCR; todos os lançamentos já existentes "
+               "serão considerados incluídos nos saldos. Registre depois apenas operações das contas conciliadas neste marco.")
+        ctk.CTkLabel(janela,text=aviso,wraplength=615,justify="left",anchor="w").grid(row=1,column=0,columnspan=2,sticky="ew",padx=16,pady=5)
+        campos={}
+        janela.campos_marco=campos
+        for i,(k,t) in enumerate((("btc","BTC disponível"),("usdt","USDT disponível"),("pm","Preço médio · USDT/BTC"),("custodia","Corretora / conta"),("evidencia","Referência do extrato / custo")),2):
+            ctk.CTkLabel(janela,text=t,anchor="w").grid(row=i,column=0,sticky="w",padx=16,pady=5)
+            campo=ctk.CTkEntry(janela)
+            campo.grid(row=i,column=1,sticky="ew",padx=16,pady=5)
+            campos[k]=campo
+        ctk.CTkLabel(janela,text="Preço médio obrigatório se houver BTC; deixe vazio se BTC = 0.",text_color=MUTED,anchor="w",wraplength=610).grid(row=7,column=0,columnspan=2,sticky="ew",padx=16)
+        aceite=ctk.CTkCheckBox(janela,text="Conferi os valores e todas as operações até agora.")
+        janela.aceite_marco=aceite
+        aceite.grid(row=8,column=0,columnspan=2,sticky="w",padx=16,pady=12)
+        erro=ctk.CTkLabel(janela,text="",text_color=RED,wraplength=610,justify="left")
+        erro.grid(row=9,column=0,columnspan=2,sticky="ew",padx=16)
+        def gravar():
+            if not aceite.get():
+                erro.configure(text="Confirme a conferência dos saldos.")
+                return
+            try:
+                salvar_marco(self.dm,**{k:v.get() for k,v in campos.items()},captura_confirmada=captura)
+            except Exception as exc:
+                erro.configure(text=str(exc))
+                return
+            janela.grab_release()
+            janela.destroy()
+            self.tabs.set("Decisão")
+            self.geracao+=1
+            self.limpar("Marco confirmado. Aplique o regime e desative USDT externo, se necessário.")
+            self.status.configure(text="Marco operacional confirmado.",text_color=MUTED)
+            self.atualizar()
+        janela.btn_marco=ctk.CTkButton(janela,text="Confirmar marco",command=gravar,fg_color=ACCENT)
+        janela.btn_marco.grid(row=10,column=0,columnspan=2,sticky="ew",padx=16,pady=8)
+        return janela
+
     def atualizar(self):
         if not self.winfo_ismapped() or not self.estado or not self.estado.politica: return
         if self.regime.get()!=self.estado.regime: return
@@ -209,11 +265,12 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
         rev=len(self.estado.historico)
         def consultar():
             try:
-                q,c,pm=carteira_rpcr(self.dm,self.engine,p.caixa_externo)
+                q,c,pm,origem=carteira_rpcr(self.dm,self.engine,p.caixa_externo,com_origem=True)
                 px=self.precos.precos_para_avaliacao().get("BTC")
                 if px is None: raise ValueError("Cotação BTC/USDT indisponível ou vencida.")
                 entradas=dict(btc=q,caixa=c,preco=px,medio=pm)
                 d=avaliar_rpcr(p,r,**entradas)
+                entradas["origem"]=origem
                 self.tasks.post(lambda:self.publicar(g,rev,entradas,d))
             except Exception as exc:
                 msg=str(exc)
@@ -232,8 +289,10 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
             atual=self.precos.precos_para_avaliacao().get("BTC")
             if atual is None or str(atual)!=str(e["preco"]):
                 raise ValueError("Cotação alterada durante o cálculo. Recalcule.")
+            if carteira_rpcr(self.dm,self.engine,self.estado.politica.caixa_externo,com_origem=True)!=(e["btc"],e["caixa"],e["medio"],e["origem"]):
+                raise ValueError("Base operacional alterada durante o cálculo. Recalcule.")
             self.estado.registrar(rev,e,d)
-        except (OSError,ValueError) as exc:
+        except (OSError,ValueError,ArithmeticError) as exc:
             self.falha(g,str(exc)); return
         self.snapshot=(rev,e,d)
         p=self.estado.politica
@@ -271,7 +330,9 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
         self.volume.configure(text=f"{fmt(d.bruto)} USDT  •  {fmt(d.quantidade,8)} BTC" if d.quantidade else "Sem ordem indicada")
         self.motivo.configure(text=d.motivo)
         self.nota_precos.configure(text="Saldos e regime atuais; custos e limites incluídos. Arredondamento pode alterar a fronteira.")
-        self.detalhes.configure(text="BTC externo excluído. USDT externo "+("incluído por opção." if p.caixa_externo else "excluído.")+" Execução manual.")
+        origem=e["origem"]
+        self.detalhes.configure(text=(f"Marco declarado #{origem['revisao']} · {origem['custodia']} · {origem['utc']} · Execução manual."
+            if origem["tipo"]=="marco_declarado" else "Diário operacional · BTC externo excluído. USDT externo "+("incluído por opção." if p.caixa_externo else "excluído.")+" Execução manual."))
         self.confirmar.configure(state="normal" if d.defensiva else "disabled")
         if d.defensiva: self.confirmar.grid()
         else: self.confirmar.grid_remove()
@@ -284,7 +345,7 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
         try:
             if self.precos.precos_para_avaliacao().get("BTC")!=e["preco"]:
                 raise ValueError("Cotação alterada.")
-            if carteira_rpcr(self.dm,self.engine,self.estado.politica.caixa_externo)!=(e["btc"],e["caixa"],e["medio"]):
+            if carteira_rpcr(self.dm,self.engine,self.estado.politica.caixa_externo,com_origem=True)!=(e["btc"],e["caixa"],e["medio"],e["origem"]):
                 raise ValueError("Diário alterado.")
             self.estado.registrar(rev,e,d,"reconhecimento_defensivo")
             self.confirmar.configure(state="disabled")
