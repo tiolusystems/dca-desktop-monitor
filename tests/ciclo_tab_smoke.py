@@ -16,11 +16,12 @@ def main():
         root=ctk.CTk();root.geometry("1000x720")
         try:
             tab=JanelaCiclica(root,dm,px,AnalysisEngine);tab.pack(fill="both",expand=True);root.update()
-            tab.fase.set("Bear");tab.campos["max365"].insert(0,"100000")
             with patch("gui.janela_ciclica.messagebox.askyesno",return_value=True):tab.confirmar()
             esperar(root,lambda:tab.sinal.cget("text")=="COMPRAR")
-            assert tab.snapshot.limite==4000
-            tab.atualizar();esperar(root,lambda:tab.sinal.cget("text")=="COMPRAR")
+            assert tab.snapshot.nivel_compra==45
+            px.precos_para_avaliacao.return_value={"BTC":120000}
+            tab.atualizar();esperar(root,lambda:tab.sinal.cget("text")=="VENDER")
+            assert tab.snapshot.nivel_venda==80
             px.precos_para_avaliacao.return_value={}
             tab.atualizar();esperar(root,lambda:tab.sinal.cget("text")=="DADOS BLOQUEADOS")
         finally:root.destroy()

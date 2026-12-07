@@ -1,47 +1,41 @@
-"""Gestão cíclica experimental. Motor puro, sem ordens nem alterações financeiras."""
-from dataclasses import dataclass, asdict
-from decimal import Decimal as D, ROUND_DOWN
-from backend.estrategia_btc import numero
-
-Z=D(0)
-H=D(100)
-SAT=D(".00000001")
-FASES=("Bear","Recuperação","Bull")
-
-def dec(v):
-    return numero(v)
+"""Escadas de preço médio e alvo absoluto; indicativo, sem execução de ordens."""
+from dataclasses import dataclass,asdict
+from decimal import Decimal as D,ROUND_DOWN
+from backend.estrategia_btc import numero as dec
+Z=D(0); H=D(100); SAT=D(".00000001")
 
 def lista(v):
     return tuple(dec(x) for x in (v.split(";") if isinstance(v,str) else v))
 
 @dataclass(frozen=True)
 class PoliticaCiclica:
-    quedas: tuple=(D(15),D(25),D(35),D(45),D(55))
+    quedas: tuple=(D(5),D(10),D(20),D(30),D(40))
     compras: tuple=(D(10),D(25),D(45),D(65),D(80))
-    recuos: tuple=(D(8),D(12),D(16),D(20),D(25))
-    vendas: tuple=(D(10),D(25),D(45),D(65),D(80))
-    ganhos: tuple=(D(50),D(75),D(100),D(150),D(200))
+    avancos: tuple=(D(10),D(25),D(50),D(75),D(100))
+    vendas: tuple=(D(5),D(15),D(30),D(50),D(80))
+    alvo: D=D(120000)
+    lucro_minimo: D=D(5)
     taxa: D=D(".15")
-    reserva: D=D(0)
+    reserva: D=Z
     reserva_pct: D=D(20)
-    btc_protegido: D=D(0)
+    btc_protegido: D=Z
     minimo: D=D(10)
     minimo_pct: D=D(1)
-    maximo_pct: D=D(15)
+    maximo_pct: D=D(100)
 
     @classmethod
     def ler(cls,dados):
-        modelo=asdict(cls())
-        if set(dados)!=set(modelo): raise ValueError("Parâmetros incompletos.")
-        p=cls(**{k:lista(dados[k]) if isinstance(v,tuple) else dec(dados[k]) for k,v in modelo.items()})
-        for seq in (p.quedas,p.compras,p.recuos,p.vendas,p.ganhos):
-            if len(seq)!=5 or not Z<seq[0] or any(a>=b for a,b in zip(seq,seq[1:])):
-                raise ValueError("Cada escada precisa de cinco valores positivos crescentes, separados por ponto e vírgula.")
-        if max(p.quedas[-1],p.recuos[-1])>=H or p.compras[-1]>H or p.vendas[-1]>H:
-            raise ValueError("Escadas percentuais inválidas.")
-        if not Z<=p.reserva_pct<=H or not Z<=p.taxa<H or not Z<p.maximo_pct<=H or not Z<=p.minimo_pct<=H:
-            raise ValueError("Taxa, reserva ou limite percentual inválido.")
-        if min(p.reserva,p.btc_protegido)<Z or p.minimo<=Z: raise ValueError("Reservas e mínimo inválidos.")
+        base=asdict(cls())
+        if not isinstance(dados,dict) or set(base)!=set(dados):raise ValueError("Parâmetros incompletos.")
+        p=cls(**{k:lista(dados[k]) if isinstance(v,tuple) else dec(dados[k]) for k,v in base.items()})
+        for seq in (p.quedas,p.compras,p.avancos,p.vendas):
+            if len(seq)!=5 or not Z<seq[0] or any(a>=b for a,b in zip(seq,seq[1:])) or seq[-1]>H:
+                raise ValueError("Escadas: cinco valores crescentes positivos, separados por ponto e vírgula.")
+        if p.quedas[-1]>=H or p.avancos[-1]!=H:raise ValueError("Quedas abaixo de 100%; último avanço de venda igual a 100%.")
+        if not Z<=p.taxa<H or not Z<p.lucro_minimo<H or not Z<=p.reserva_pct<=H:
+            raise ValueError("Taxa, lucro mínimo ou reserva inválidos.")
+        if not Z<p.maximo_pct<=H or not Z<=p.minimo_pct<=H or p.alvo<=Z or p.minimo<=Z or min(p.reserva,p.btc_protegido)<Z:
+            raise ValueError("Alvo, limites ou reservas inválidos.")
         return p
 
 def etapa(x,limites,percentuais):
@@ -58,62 +52,64 @@ class Indicacao:
     caixa: D
     btc: D
     pm: D|None
+    pm_compra: D
+    pm_venda: D
+    retorno: D
     queda: D
-    recuo: D|None
-    ganho_max: D|None
-    nivel: D
-    executado: D
-    limite: D
+    avanco: D|None
+    nivel_compra: D
+    nivel_venda: D
+    comprado: D
+    vendido: D
+    caixa_base: D
+    btc_base: D
     reserva: D
     resultado: D|None
-    proximo: D|None
+    pm_apos: D|None
+    escada_compra: tuple
+    escada_venda: tuple
 
-def avaliar(p,*,fase,btc,caixa,preco,medio,max365,caixa_base,comprado,
-            btc_base,vendido,pm_bull=None,max_bull=None):
+def avaliar(p,*,btc,caixa,preco,medio,pm_compra,pm_venda,comprado,vendido):
     p=PoliticaCiclica.ler(asdict(p))
-    if fase not in FASES: raise ValueError("Fase não confirmada.")
-    q,c,px,m,cb,used,qb,sold=map(dec,(btc,caixa,preco,max365,caixa_base,comprado,btc_base,vendido))
+    q,c,px,pc,pv,used,sold=map(dec,(btc,caixa,preco,pm_compra,pm_venda,comprado,vendido))
     pm=None if medio is None else dec(medio)
-    if min(q,c,cb,used,qb,sold)<Z or min(px,m)<=Z or (q>0 and (pm is None or pm<=Z)):
-        raise ValueError("Saldos, referência ou preço médio inválidos.")
+    if min(q,c,used,sold)<Z or min(px,pc,pv)<=Z or (q>0 and (pm is None or pm<=Z)):
+        raise ValueError("Saldos, cotação ou preço médio inválidos.")
     v=q*px+c
-    if v<=Z: raise ValueError("Patrimônio vazio.")
+    if v<=Z:raise ValueError("Patrimônio vazio.")
     f=p.taxa/H
-    queda=max(Z,H*(1-px/m))
+    custo_atual=pm if q else pc
+    retorno=H*(px*(1-f)/custo_atual-1)
+    queda=max(Z,H*(1-px/pc))
+    cb=c+used; qb=q+sold
     reserva=max(p.reserva,cb*p.reserva_pct/H)
-    recuo=ganho=None
-    nivel=limite=executado=bruto=Z
-    lado="Aguardar"; motivo="Recuperação: manter posição e preservar caixa."
-    prox=None
-    if fase=="Bear":
-        nivel=etapa(queda,p.quedas,p.compras)
-        limite=min(cb*nivel/H,max(Z,cb-reserva))
-        executado=used
-        bruto=min(max(Z,limite-used)/(1+f),max(Z,c-reserva)/(1+f),v*p.maximo_pct/H/(1+f))
-        lado="Comprar"; motivo="Acumulação progressiva; limite acumulado do caixa inicial."
-        prox=next((m*(1-x/H) for x in p.quedas if x>queda),None)
-    elif fase=="Bull":
-        executado=sold
-        if not qb:
-            motivo="Sem BTC de referência para venda."
+    nc=etapa(queda,p.quedas,p.compras)
+    limite_compra=min(cb*nc/H,max(Z,cb-reserva))
+    eq=pv/(1-f)
+    av=None;nv=Z;ev=()
+    if p.alvo>eq:
+        av=H*(px-eq)/(p.alvo-eq)
+        nv=etapa(av,p.avancos,p.vendas)
+        # Both frozen ladder and live PM profit gate must be met.
+        piso=custo_atual*(1+p.lucro_minimo/H)/(1-f)
+        ev=tuple((max(eq+(p.alvo-eq)*a/H,piso),n) for a,n in zip(p.avancos,p.vendas))
+    ec=tuple((pc*(1-a/H),n) for a,n in zip(p.quedas,p.compras))
+    lado="Aguardar"; motivo="Entre gatilhos, ou faixa já executada."; bruto=Z
+    if px*(1+f)<custo_atual:
+        bruto=min(max(Z,limite_compra-used)/(1+f),max(Z,c-reserva)/(1+f),v*p.maximo_pct/H/(1+f))
+        lado="Comprar";motivo="Desconto sobre referência de compra e custo efetivo inferior ao PM atual."
+    elif q and retorno>=p.lucro_minimo:
+        if p.alvo<=eq or p.alvo<custo_atual*(1+p.lucro_minimo/H)/(1-f):
+            motivo="Alvo de realização incompatível com o lucro mínimo; revise o alvo."
         else:
-            mb,pmb=map(dec,(max_bull,pm_bull))
-            if min(mb,pmb)<=Z: raise ValueError("Máxima ou preço médio de referência do Bull inválido.")
-            mb=max(mb,px)
-            recuo=max(Z,H*(1-px/mb))
-            ganho=H*(mb*(1-f)/pmb-1)
-            nivel=min(etapa(recuo,p.recuos,p.vendas),etapa(ganho,p.ganhos,p.vendas))
-            limite=qb*nivel/H
-            prox=next((mb*(1-x/H) for x in p.recuos if x>recuo),None)
-            if q and pm is not None and px*(1-f)>=pm:
-                bruto=min(max(Z,limite-sold)*px,max(Z,q-p.btc_protegido)*px,v*p.maximo_pct/H)
-                lado="Vender"; motivo="Realização parcial após valorização e recuo do Bull."
-            else: motivo="Venda indisponível: sem posição ou preço líquido abaixo do custo atual."
+            bruto=min(max(Z,qb*nv/H-sold)*px,max(Z,q-p.btc_protegido)*px,v*p.maximo_pct/H)
+            lado="Vender";motivo="Realização escalonada entre equilíbrio e alvo absoluto."
     qtd=(max(Z,bruto)/px).quantize(SAT,rounding=ROUND_DOWN)
     bruto=qtd*px
     if bruto<max(p.minimo,v*p.minimo_pct/H):
-        if lado!="Aguardar": motivo+=" Sem ordem: gatilho, reserva, execução acumulada ou mínimo."
-        lado="Aguardar"; bruto=qtd=Z
+        if lado!="Aguardar":motivo+=" Sem ordem: faixa executada, reserva, teto ou mínimo."
+        lado="Aguardar";bruto=qtd=Z
     taxa=bruto*f
     resultado=qtd*(px*(1-f)-pm) if lado=="Vender" else None
-    return Indicacao(lado,motivo,bruto,qtd,taxa,v,c,q,pm,queda,recuo,ganho,nivel,executado,limite,reserva,resultado,prox)
+    pm2=(q*(pm or Z)+bruto+taxa)/(q+qtd) if lado=="Comprar" else (None if lado=="Vender" and qtd==q else pm)
+    return Indicacao(lado,motivo,bruto,qtd,taxa,v,c,q,pm,pc,pv,retorno,queda,av,nc,nv,used,sold,cb,qb,reserva,resultado,pm2,ec,ev)

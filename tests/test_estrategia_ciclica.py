@@ -1,74 +1,52 @@
-import unittest
-import tempfile
+import unittest,tempfile
 from dataclasses import replace
 from decimal import Decimal as D
+from datetime import datetime,timedelta
 from backend.estrategia_ciclica import PoliticaCiclica,avaliar
-from backend.ciclo_estado import transicao,calcular,progresso,salvar_estado,ler_estado,registrar_avanco,reconciliar
+from backend.ciclo_estado import inicializar,atualizar,aplicar,calcular,reconciliar,salvar_estado,ler_estado,FORMATO
 from backend.rpcr_marco import hash_dados
 
-class CicloTest(unittest.TestCase):
-    def sinal(self,**kw):
-        args=dict(fase="Bear",btc=".1",caixa="5000",preco="60000",medio="90000",max365="100000",
-            caixa_base="5000",comprado=0,btc_base=0,vendido=0)
+class EscadasTest(unittest.TestCase):
+    def d(self,**kw):
+        args=dict(btc=".1",caixa=5000,preco=72900,medio=81000,pm_compra=81000,pm_venda=81000,comprado=0,vendido=0)
         args.update(kw)
         return avaliar(PoliticaCiclica(),**args)
-    def test_compra_e_reserva(self):
-        d=self.sinal()
-        self.assertEqual(d.lado,"Comprar")
-        self.assertEqual(d.nivel,D(45))
-        self.assertEqual(d.limite,D(2250))
-        self.assertLessEqual(d.bruto+d.taxa,d.patrimonio*D(".15"))
-        self.assertEqual(self.sinal(comprado=2250).lado,"Aguardar")
-        self.assertEqual(self.sinal(caixa=1000,preco=40000).lado,"Aguardar")
-    def test_bull(self):
-        kw=dict(fase="Bull",btc_base=".1",pm_bull="50000",max_bull="120000",preco="100000",medio="50000")
-        d=self.sinal(**kw)
-        self.assertEqual(d.lado,"Vender")
-        self.assertEqual(d.nivel,D(45))
-        self.assertGreater(d.resultado,0)
-        self.assertEqual(self.sinal(**(kw|{"preco":"120000"})).lado,"Aguardar")
-        self.assertEqual(self.sinal(**(kw|{"medio":"110000"})).lado,"Aguardar")
-        self.assertEqual(self.sinal(**(kw|{"vendido":".045"})).lado,"Aguardar")
-    def test_recuperacao(self):
-        self.assertEqual(self.sinal(fase="Recuperação").lado,"Aguardar")
-    def test_transicao_sem_reset(self):
+    def test_compra(self):
+        d=self.d()
+        self.assertEqual(d.lado,"Comprar");self.assertEqual(d.nivel_compra,D(25))
+        self.assertLess(d.pm_apos,D(81000))
+        self.assertLessEqual(d.bruto+d.taxa,D(1250))
+        self.assertEqual(self.d(caixa=3750,comprado=1250).lado,"Aguardar")
+        self.assertEqual(self.d(preco=80999).lado,"Aguardar")
+    def test_venda(self):
+        for px,pct in ((89100,5),(97200,15),(105300,30),(120000,80)):
+            d=self.d(preco=px);self.assertEqual(d.lado,"Vender");self.assertEqual(d.nivel_venda,D(pct))
+            self.assertGreater(d.resultado,0);self.assertEqual(d.pm_apos,D(81000))
+        self.assertEqual(self.d(preco=120000,btc=".02",vendido=".08").lado,"Aguardar")
+        self.assertEqual(self.d(preco=85000).lado,"Aguardar")
+    def test_pm_movel_e_caixa(self):
+        self.assertEqual(self.d(preco=77000,medio=70000,pm_venda=70000).nivel_venda,D(5))
+        self.assertEqual(self.d(preco=100000,medio=70000,pm_venda=70000).nivel_venda,D(30))
+        self.assertGreater(self.d(caixa=10000).bruto,self.d().bruto)
+        self.assertEqual(self.d(preco=70000,medio=69000).lado,"Aguardar")
+    def test_sequencia(self):
         p=PoliticaCiclica();origem={"tipo":"diario_operacional"}
-        cap=([],hash_dados([]));wallet=(D(".1"),D(5000),D(90000),origem)
-        def fase(s,f):return transicao(s,fase=f,politica=p,max365=100000,max_bull=100000,captura=cap,carteira=wallet,preco=60000)
-        s=fase({"formato":"CICLO-1","historico":[]},"Bear")
-        with self.assertRaises(ValueError):fase(s,"Bear")
-        # Confirmed expenditure is carried into a failed recovery.
-        s["historico"][-1]["comprado_base"]="2000"
-        s=fase(fase(s,"Recuperação"),"Bear")
-        self.assertEqual(s["historico"][-1]["comprado_base"],"2000")
-        self.assertEqual(s["historico"][-1]["caixa_base"],"5000")
-        d,_,_=calcular(s,cap,wallet,60000)
-        self.assertEqual(d.executado,D(2000))
-        with self.assertRaises(ValueError):progresso(s["historico"][-1],cap,{"tipo":"alterado"})
+        cap=([],hash_dados([]));w=(D(".1"),D(5000),D(81000),origem)
+        s=inicializar({"formato":FORMATO,"historico":[]},p,cap,w)
+        s["historico"][-1]["data_local"]=(datetime.now()-timedelta(days=3)).strftime("%Y-%m-%d %H:%M:%S")
+        def op(d,t,valor,qtd):
+            return dict(Data=(datetime.now()-timedelta(days=d)).strftime("%Y-%m-%d %H:%M:%S"),Moeda="BTC",Operacao=t,Valor_USDT=str(valor),Preco=str(D(valor)/D(qtd)),Quantidade=qtd,Taxa_BRL="5",Taxa_Corretagem_USDT="1")
+        buy=op(2,"compra",700,".01");cap1=([buy],cap[1]);w1=(D(".11"),D(4299),D(8801)/D(".11"),origem)
+        s1,d=calcular(s,cap1,w1,70000)
+        m=s1["historico"][-1]
+        self.assertEqual(m["comprado"],"701");self.assertEqual(D(m["pm_compra"]),D(81000));self.assertEqual(D(m["pm_venda"]),w1[2])
+        self.assertEqual(atualizar(s1,cap1,w1),s1)
+        s2=aplicar(s1,replace(p,alvo=D(130000)),cap1,w1);self.assertEqual(s2["historico"][-1]["comprado"],"701")
+        sell=op(1,"venda",1000,".01");cap2=([buy,sell],cap[1]);w2=(D(".1"),D(5298),w1[2],origem)
+        s3=atualizar(s2,cap2,w2);m=s3["historico"][-1]
+        self.assertEqual(m["comprado"],"0");self.assertEqual(m["vendido"],"0.01");self.assertEqual(D(m["pm_compra"]),w1[2])
+        with self.assertRaises(ValueError):atualizar(s3,cap1,w1)
+        with self.assertRaises(ValueError):atualizar(s,cap2,w2)
+        with self.assertRaises(ValueError):reconciliar(s3,cap2,w2,comprado=0,vendido=0,evidencia="Extrato real conferido")
         with tempfile.TemporaryDirectory() as tmp:
-            salvar_estado(tmp,s);self.assertEqual(ler_estado(tmp),s)
-    def test_novo_ciclo(self):
-        p=PoliticaCiclica();cap=([],hash_dados([]));wallet=(D(".1"),D(5000),D(90000),{})
-        def f(s,fase):return transicao(s,fase=fase,politica=p,max365=100000,max_bull=100000,captura=cap,carteira=wallet,preco=60000)
-        s=f({"historico":[]},"Bear");s=f(s,"Bull");s=f(s,"Bear")
-        self.assertEqual(s["historico"][-1]["comprado_base"],"0")
-
-    def test_avanco_selado_e_reconciliacao(self):
-        from datetime import datetime,timedelta
-        p=PoliticaCiclica();origem={"tipo":"diario_operacional"}
-        cap=([],hash_dados([]));wallet=(D(".1"),D(5000),D(90000),origem)
-        s=transicao({"historico":[]},fase="Bear",politica=p,max365=100000,max_bull="",captura=cap,carteira=wallet,preco=60000)
-        s["historico"][-1]["data_local"]=(datetime.now()-timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")
-        op=dict(Data=(datetime.now()-timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S"),Moeda="BTC",Operacao="compra",
-                Valor_USDT="600",Preco="60000",Quantidade=".01",Taxa_BRL="5",Taxa_Corretagem_USDT="1")
-        newcap=([op],cap[1])
-        wallet2=(D(".11"),D(4399),D(9601)/D(".11"),origem)
-        s=registrar_avanco(s,newcap,wallet2,D(100000),None)
-        self.assertEqual(s["historico"][-1]["comprado_base"],"601")
-        with self.assertRaises(ValueError):progresso(s["historico"][-1],cap,origem)
-        wallet3=(D(".11"),D(4300),D(9601)/D(".11"),{"tipo":"marco_declarado","revisao":2})
-        with self.assertRaises(ValueError):reconciliar(s,newcap,wallet3,comprado=600,vendido=0,evidencia="Extrato real conferido")
-        novo=reconciliar(s,newcap,wallet3,comprado=700,vendido=0,evidencia="Extrato real conferido")
-        self.assertEqual(novo["historico"][-1]["caixa_base"],"5000")
-        d,_,_=calcular(novo,newcap,wallet3,60000)
-        self.assertEqual(d.executado,D(700))
+            salvar_estado(tmp,s3);self.assertEqual(ler_estado(tmp),s3)
