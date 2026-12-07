@@ -2,7 +2,7 @@
 from dataclasses import asdict
 from tkinter import Misc,messagebox
 import customtkinter as ctk
-from backend.estrategia_ciclica import PoliticaCiclica
+from backend.estrategia_ciclica import PoliticaCiclica,dec
 from backend.ciclo_estado import ler_estado,salvar_estado,base_atual,aplicar,calcular,reconciliar
 from backend.ui_dispatch import UiDispatcher
 from gui.janela_rpcr import fmt,MUTED,GREEN,RED,SURFACE,ACCENT
@@ -88,7 +88,7 @@ class JanelaCiclica(ctk.CTkScrollableFrame):
             self.snapshot=d
             self.sinal.configure(text=d.lado.upper(),text_color=GREEN if d.lado=="Comprar" else RED if d.lado=="Vender" else MUTED)
             self.motivo.configure(text=d.motivo)
-            m=novo["historico"][-1];self.nota.configure(text=f"Revisão {m['revisao']} · {m['origem']['tipo']} · parâmetros vigentes; alvo {fmt(m['politica']['alvo'])} USDT")
+            m=novo["historico"][-1];self.nota.configure(text=f"Revisão {m['revisao']} · {m['origem']['tipo']} · parâmetros vigentes; alvo {fmt(dec(m['politica']['alvo']))} USDT")
             vals=dict(preco=px,pm=d.pm,retorno=d.retorno,bruto=d.bruto,qtd=d.quantidade,resultado=d.resultado,patrimonio=d.patrimonio,caixa=d.caixa,btc=d.btc,pm_apos=d.pm_apos,reserva=d.reserva,taxa=d.taxa,pm_compra=d.pm_compra,pm_venda=d.pm_venda,avanco=d.avanco,comprado=d.comprado,vendido=d.vendido,caixa_base=d.caixa_base)
             for k,v in vals.items():
                 self.labels[k].configure(text=fmt(v,8 if k in ("qtd","btc","vendido") else 2)+("%" if k in ("retorno","avanco") and v is not None else ""))
