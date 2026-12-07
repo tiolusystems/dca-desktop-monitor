@@ -71,7 +71,7 @@ def main():
             assert not carregar_marcos(dm._store.diretorio)
             dialog.aceite_marco.select()
             dialog.btn_marco.invoke()
-            esperar(root,lambda:"4.000,00" in tab.valores["caixa"].cget("text"))
+            esperar(root,lambda:"4.000,00" in tab.valores["caixa"].cget("text") and tab.sinal.winfo_viewable())
             assert tab.snapshot[1]["origem"]["tipo"]=="marco_declarado"
         finally:
             root.destroy()

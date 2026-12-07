@@ -244,7 +244,9 @@ class JanelaRPCR(ctk.CTkScrollableFrame):
             except Exception as exc:
                 erro.configure(text=str(exc))
                 return
+            janela.grab_release()
             janela.destroy()
+            self.tabs.set("Decisão")
             self.geracao+=1
             self.limpar("Marco confirmado. Aplique o regime e desative USDT externo, se necessário.")
             self.status.configure(text="Marco operacional confirmado.",text_color=MUTED)

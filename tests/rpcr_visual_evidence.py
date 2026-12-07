@@ -1,5 +1,6 @@
 """Real Tk screenshots with an isolated synthetic ledger (no internet)."""
 import tempfile
+import time
 from pathlib import Path
 from unittest.mock import Mock
 import customtkinter as ctk
@@ -31,8 +32,10 @@ def main():
             tab.regime.set("Bear")
             tab.salvar()
             def captura(nome):
-                root.update_idletasks()
-                root.update()
+                # Wait for Tk tab animation and window-manager repaint.
+                fim=time.monotonic()+0.4
+                while time.monotonic()<fim:
+                    root.update_idletasks();root.update();time.sleep(.02)
                 x,y=root.winfo_rootx(),root.winfo_rooty()
                 ImageGrab.grab(bbox=(x,y,x+root.winfo_width(),y+root.winfo_height())).save(out/nome)
             esperar(root,lambda:tab.sinal.cget("text")=="VENDA DEFENSIVA")
@@ -68,7 +71,7 @@ def main():
             x,y=dialog.winfo_rootx(),dialog.winfo_rooty()
             ImageGrab.grab(bbox=(x,y,x+dialog.winfo_width(),y+dialog.winfo_height())).save(out/"08_confirmar_saldos.png")
             dialog.btn_marco.invoke()
-            esperar(root,lambda:"4.000,00" in tab.valores["caixa"].cget("text"))
+            esperar(root,lambda:"4.000,00" in tab.valores["caixa"].cget("text") and tab.sinal.winfo_viewable())
             captura("09_marco_operacional.png")
         finally:
             root.destroy()
