@@ -1,0 +1,27 @@
+import tempfile
+from pathlib import Path
+from unittest.mock import Mock,patch
+import customtkinter as ctk
+from backend.backend import DataManager,AnalysisEngine
+from gui.janela_ciclica import JanelaCiclica
+from tests.rpcr_tab_smoke import esperar
+
+def main():
+    with tempfile.TemporaryDirectory() as tmp:
+        dm=DataManager(data_dir=Path(tmp)/"db",legacy_csv=Path(tmp)/"none.csv")
+        for row in [["2025-01-01 10:00:00","USDT","compra","10000","5","10000","5"],
+                    ["2025-01-02 10:00:00","BTC","compra","5000","50000",".1","5","0"]]:
+            assert dm.salvar_operacao(row),dm.ultimo_erro
+        px=Mock();px.precos_para_avaliacao.return_value={"BTC":40000}
+        root=ctk.CTk();root.geometry("1000x720")
+        try:
+            tab=JanelaCiclica(root,dm,px,AnalysisEngine);tab.pack(fill="both",expand=True);root.update()
+            tab.fase.set("Bear");tab.campos["max365"].insert(0,"100000")
+            with patch("gui.janela_ciclica.messagebox.askyesno",return_value=True):tab.confirmar()
+            esperar(root,lambda:tab.sinal.cget("text")=="COMPRAR")
+            assert tab.snapshot.limite==4000
+            tab.atualizar();esperar(root,lambda:tab.sinal.cget("text")=="COMPRAR")
+            px.precos_para_avaliacao.return_value={}
+            tab.atualizar();esperar(root,lambda:tab.sinal.cget("text")=="DADOS BLOQUEADOS")
+        finally:root.destroy()
+if __name__=="__main__":main()

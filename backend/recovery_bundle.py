@@ -14,9 +14,10 @@ from backend.database_identity import validar_banco_dca
 
 from backend.rpcr_estado import AUDITORIA_RPCR, CONFIG_RPCR, ULTIMA_RPCR
 from backend.rpcr_marco import MARCO_RPCR, carregar_marcos
+from backend.ciclo_estado import ARQUIVO_CICLO, ler_estado
 
-CONFIGS=('app-settings.json','user-config.json',CONFIG_RPCR,ULTIMA_RPCR,MARCO_RPCR)
-RPCR_FILES=(CONFIG_RPCR,ULTIMA_RPCR,AUDITORIA_RPCR,MARCO_RPCR)
+CONFIGS=('app-settings.json','user-config.json',CONFIG_RPCR,ULTIMA_RPCR,MARCO_RPCR,ARQUIVO_CICLO)
+RPCR_FILES=(CONFIG_RPCR,ULTIMA_RPCR,AUDITORIA_RPCR,MARCO_RPCR,ARQUIVO_CICLO)
 ALLOWED={'portfolio.sqlite3','original.csv',*CONFIGS,AUDITORIA_RPCR}
 HIST_POINTER='evidencias/historico-ativo.json'
 HIST_SHA=re.compile(r'^[0-9a-f]{64}$')
@@ -119,6 +120,7 @@ def exportar_pacote(banco,destino):
                 else:
                     json.loads(content)
                 if name == MARCO_RPCR: carregar_marcos(db.parent)
+                if name == ARQUIVO_CICLO: ler_estado(db.parent)
                 data[name]=content
         data.update(_historico_ativo_para_pacote(db.parent))
         manifest={'formato':'DCA-RECOVERY-1',**identity,
@@ -174,6 +176,7 @@ def recuperar_pacote(pacote,destino):
         for name in CONFIGS:
             if (stage/name).exists():json.loads((stage/name).read_text(encoding='utf-8'))
         if (stage/MARCO_RPCR).exists(): carregar_marcos(stage)
+        if (stage/ARQUIVO_CICLO).exists(): ler_estado(stage)
         if (stage/AUDITORIA_RPCR).exists():
             _validar_auditoria_rpcr((stage/AUDITORIA_RPCR).read_bytes())
         (stage/'data-identity.json').write_text(json.dumps(

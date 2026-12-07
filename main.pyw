@@ -22,6 +22,7 @@ from gui.janela_edicao import JanelaEdicao
 from gui.janela_distribuicao import JanelaDistribuicao
 from gui.janela_registro_logica import JanelaRegistro
 from gui.janela_rpcr import ABA as ABA_ESTRATEGIA, JanelaRPCR
+from gui.janela_ciclica import ABA as ABA_CICLICA, JanelaCiclica
 from gui.janela_caixa import JanelaCaixa
 from gui.janela_moedas import JanelaMoedas
 from gui.janela_analise_periodo import JanelaAnalisePeriodo
@@ -57,6 +58,7 @@ ABAS = [
     ("⚙️  Histórico e Edição",   "aba_edicao"),
     ("🪙  Gerenciar Moedas",     "aba_moedas"),
     (ABA_ESTRATEGIA, "aba_estrategia"),
+    (ABA_CICLICA, "aba_ciclica"),
 ]
 
 
@@ -349,6 +351,9 @@ class PortfolioDCA:
             self.price_manager, self.analysis_engine,
         )
         _embutir(self.aba_estrategia)
+        self.aba_ciclica = JanelaCiclica(self.tabview.tab(ABA_CICLICA), self.data_manager,
+                                       self.price_manager, self.analysis_engine)
+        _embutir(self.aba_ciclica)
 
         # Startup must not hash a multi-year CSV or run SQLite integrity
         # checks on Tk's event thread. Presence only chooses the initial tab;
@@ -462,6 +467,7 @@ class PortfolioDCA:
                     "Offline · histórico local disponível", "#e3b341"
                 )
                 self.aba_estrategia.atualizar()
+                self.aba_ciclica.atualizar()
                 self._reiniciar_countdown()
 
     def _reiniciar_countdown(self):
@@ -538,6 +544,7 @@ class PortfolioDCA:
             self.aba_analise.atualizar()
             self.aba_caixa.atualizar()
             self.aba_estrategia.atualizar()
+            self.aba_ciclica.atualizar()
             if precos_completos:
                 self._atualizar_status("✓ Cotações atualizadas", NEON_GREEN)
             else:
