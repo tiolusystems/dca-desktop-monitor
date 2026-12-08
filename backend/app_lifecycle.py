@@ -18,7 +18,7 @@ from backend.release_channel import (
 from backend.storage_sqlite import diretorio_dados_padrao
 from backend.windows_lifecycle import comparar_versoes
 
-APP_VERSION = "1.1.2"  # experimental RPCR strategy; no historical P/L migration
+APP_VERSION = "1.1.3"  # experimental GPO; no historical P/L migration
 DEFAULTS = {"minimizar_para_bandeja": False}
 
 

@@ -25,3 +25,4 @@ jobs:
           python -m pip install "$(grep '^customtkinter==' requirements.txt)"
           xvfb-run -a python -m tests.strategy_tab_smoke
           xvfb-run -a python -m tests.rpcr_tab_smoke
+          xvfb-run -a python -m tests.ciclo_tab_smoke
